@@ -3,11 +3,11 @@
 **Pick any start and any destination, on Earth or in orbit, and play the 2075 trip door to door.**
 *Concept 2075, simulated.* It is a browser game, not a certified simulator.
 
-![The globe planner: Paris to Tokyo](screenshots/01_globe_planner.png)
+![Concept image: the AERO X-75 pod in air mode over a village](../docs/images/pod_air_village.jpg)
 
 ## Play it
 
-- **From disk, no network:** open `dist/door-to-destination-globe.html`. Everything is inside one file of 2.3 MB.
+- **From disk, no network:** open `dist/door-to-destination-globe.html`. Everything is inside one file of 3.2 MB.
 - **Hosted (for example GitHub Pages):** open `index.html`. It loads three.js r170 from a pinned CDN URL with a subresource-integrity hash, and nothing else.
 
 Controls:
@@ -143,25 +143,18 @@ The test uses Playwright with Chrome and checks 26 things. The latest run passed
 - The phone layout (390 × 844) works.
 - `index.html` loads three.js from the pinned CDN with SRI, and makes no other request.
 
-## Screenshots
+## What you will see
 
-| | |
+The repository does not include screenshots. `node tests/run_tests.mjs --shots` captures them into `screenshots/` on your machine, one picture for each step below.
+
+| Part of the trip | Steps |
 |---|---|
-| ![Home](screenshots/02_home_at_the_door.png) At home: the pod at the door | ![Drive](screenshots/03_home_drive_to_the_pad.png) Down the drive to the garden pad |
-| ![Rotors](screenshots/04a_roof_rotors_deploy.png) The roof rotors deploy | ![Night](screenshots/24a_station_at_night.png) Inside the station at night |
-| ![Take-off](screenshots/04_air_mode_takeoff.png) Air mode: vertical lift | ![Cruise](screenshots/05_air_mode_cruise.png) Cruise in the Hive's layers |
-| ![Landing](screenshots/06_landing_beside_the_highway.png) Landing beside the highway | ![Pad to ramp](screenshots/07_pad_to_the_on_ramp.png) From the pad to the on-ramp |
-| ![On-ramp](screenshots/08_on_ramp_queue.png) Up the on-ramp, in the queue | ![Speed-up](screenshots/09_speed_up_lane.png) The speed-up lane |
-| ![Full speed](screenshots/10_full_speed_lane_traffic.png) The full-speed lane, 550 km/h | ![Off-ramp](screenshots/11_off_ramp_to_the_gate.png) The off-ramp to the Gate |
-| ![Stand](screenshots/12_gate_pod_arrives_at_the_stand.png) The pod reaches the stand | ![Boarding](screenshots/13_gate_boarding.png) Docked at the spaceplane |
-| ![Take-off](screenshots/14_gate_runway_takeoff.png) Runway take-off | ![Arc](screenshots/15_spaceplane_arc.png) SP-1 arc over the globe |
-| ![HX-5](screenshots/16_hx5_hypersonic.png) HX-5 at Mach 5, 26 km | ![Trunk](screenshots/17_grid_trunk.png) Grid trunk to the city |
-| ![City](screenshots/18_city_drive_by_day.png) Through the city streets | ![Door](screenshots/19_destination_door.png) At the destination door |
-| ![Up](screenshots/20_straight_up_to_the_station.png) The SP-1/O on its way up to the station | ![Station](screenshots/21_station_exterior.png) A station in the ring over the equator |
-| ![Docking](screenshots/22_station_docking.png) Docking on the axis | ![Town](screenshots/23_station_harbour_town.png) Harbour Town's avenue |
-| ![Inside](screenshots/24_station_inside.png) Inside: the land closes overhead | ![Six stations](screenshots/25_six_stations_planner.png) The six stations on the planner |
-| ![HX-5 in flight](screenshots/16a_hx5_in_flight.png) The HX-5 in flight at 26 km | ![SP-1](screenshots/15a_sp1_above_the_air.png) The SP-1 above the air |
-| ![Village landing](screenshots/20a_inbound_hop_lands_in_the_village.png) The last hop lands in the village | ![Village door](screenshots/20b_village_door.png) At a village door |
+| At home | The pod at the door · down the drive to the garden pad |
+| Air mode | The roof rotors deploy · vertical lift · cruise in the Hive's layers · landing beside the highway |
+| High-speed road | From the pad to the on-ramp · the on-ramp queue · the speed-up lane · the full-speed lane at 550 km/h · the off-ramp to the Gate |
+| Gate and aircraft | The pod reaches the stand · docked at the spaceplane · runway take-off · the SP-1 arc over the globe and above the air · the HX-5 at Mach 5, 26 km |
+| Arrival | Grid trunk to the city · through the city streets · at the destination door · the last hop lands in a village · at a village door |
+| Space | The SP-1/O on its way to the station · a station in the ring over the equator · docking on the axis · Harbour Town's avenue · inside, where the land closes overhead · the station at night · the six stations on the planner |
 
 ## Honesty notes
 

@@ -84,7 +84,7 @@ The checker ran about 130,000 to 140,000 times per run. Results:
 - There were no console errors.
 - The last run recorded one marginal event: the pod braked at −3.5 m/s² (the checker's limit is −3.2) from 16 km/h, keeping a junction clear behind a bus near the roundabout.
 
-The checker is strict. These rare events come from the original traffic engine. Running the unchanged original through the same trips also flagged events: a bus touching a cyclist at the roundabout, and the pod pulling out in front of a cyclist at the kerb. See [`screenshots/`](screenshots/).
+The checker is strict. These rare events come from the original traffic engine. Running the unchanged original through the same trips also flagged events: a bus touching a cyclist at the roundabout, and the pod pulling out in front of a cyclist at the kerb. The test run captures these into `screenshots/` on your machine; the repository does not include them.
 
 Testing found and fixed these edge cases in the ride pod's own behaviour:
 - **Cyclists at the kerb.** The pod only checked the lane it was joining, so it could pull out across the cycle track in front of a cyclist. It now waits for a cyclist alongside or riding up from behind.
@@ -104,7 +104,7 @@ Testing found and fixed these edge cases in the ride pod's own behaviour:
 ## Files
 
 - `index.html`: the whole game (HTML, CSS and JavaScript in one file).
-- `screenshots/`: road mode, a traffic-light stop and the air hop, captured headless.
+- `screenshots/` (made by the test run, not in the repository): road mode, a traffic-light stop and the air hop, captured headless.
 
 ## Credits
 
