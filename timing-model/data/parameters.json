@@ -1,0 +1,91 @@
+{
+  "_about": "Every number the timing model uses. Tags: [F] fact (2026, sourced), [C] calculated in the project dossiers from other figures, [P] projection for 2075, [S] speculation. Edit a value and run `python run.py` again to see its effect. Sources: GSP = global system plan section; HXD = 'Hypersonic and spaceplanes' engineering dossier.",
+
+  "earth_radius_km":            {"value": 6371,  "unit": "km",   "tag": "[F]", "source": "Mean Earth radius; haversine great-circle distance"},
+
+  "door_min":                   {"value": 3,     "unit": "min",  "tag": "[P]", "source": "GSP 4.1", "note": "Pod is at the door as booked; boarding and bags into the cassette"},
+  "route_factor":               {"value": 1.15,  "unit": "x",    "tag": "[P]", "source": "GSP 4.1", "note": "Road, grid trunk and high-speed road distance = straight line x 1.15. Air hops and aircraft use the straight line"},
+
+  "local_road_speed_kmh":       {"value": 40,    "unit": "km/h", "tag": "[P]", "source": "GSP 4.1", "note": "Average on city streets"},
+  "road_max_km":                {"value": 50,    "unit": "km",   "tag": "[P]", "source": "GSP 3.3", "note": "Longest leg a pod drives on ordinary roads; longer legs use grid trunk, high-speed road or air"},
+  "city_streets_min":           {"value": 6,     "unit": "min",  "tag": "[P]", "source": "GSP 4.1", "note": "Default city-street time between a city-centre door and the high-speed road port"},
+
+  "trunk_ramp_min":             {"value": 4,     "unit": "min",  "tag": "[P]", "source": "GSP 4.1", "note": "Grid trunk on- and off-ramps"},
+  "trunk_speed_kmh":            {"value": 250,   "unit": "km/h", "tag": "[P]", "source": "GSP 4.1 / bible 3"},
+  "trunk_min_km":               {"value": 15,    "unit": "km",   "tag": "[P]", "source": "GSP 3.2", "note": "Grid trunks serve 15-150 km city and airport links; shorter trips use city streets"},
+  "trunk_max_km":               {"value": 150,   "unit": "km",   "tag": "[P]", "source": "GSP 3.2"},
+
+  "air_clearance_s":            {"value": 8,     "unit": "s",    "tag": "[P]", "source": "Twin clearanceTimeS (J56) / bible: under 10 s", "note": "Hive checks rotors, weight, clear circle, weather and battery reserve"},
+  "air_deploy_s":               {"value": 9,     "unit": "s",    "tag": "[P]", "source": "Roof-rotor design 3.2 / twin rotorDeployTimeS", "note": "Roof doors open, four arms swing out and up, rotors spin up, blades lock (ducted: about 20 s)"},
+  "air_vertical_climb_s":       {"value": 30,    "unit": "s",    "tag": "[P]", "source": "Twin: 150 m lift column at 5 m/s", "note": "Vertical climb inside the clear circle before any forward speed"},
+  "air_transition_accel_g":     {"value": 0.2,   "unit": "g",    "tag": "[P]", "source": "Twin transitionAccelG", "note": "0 -> 250 km/h while climbing on to 450 m cruise height. Time lost against cruising the same distance: v/(2a) = 17.7 s [C]"},
+  "air_approach_landing_s":     {"value": 69.7,  "unit": "s",    "tag": "[C]", "source": "Twin simulation (J56)", "note": "Time lost to slowing at 0.15 g to 20 km/h, a 300 m approach and the vertical landing, against cruising the same distance (twin: 43.8 s approach + 49.9 s landing, covering about 1.67 km)"},
+  "air_stow_s":                 {"value": 10,    "unit": "s",    "tag": "[P]", "source": "Roof-rotor design 3.3 / twin rotorStowTimeS", "note": "Rotors braked and folded, arms into the roof troughs, doors latched (ducted: about 20 s). The hop ends on the pad"},
+  "air_cruise_kmh":             {"value": 250,   "unit": "km/h", "tag": "[P]", "source": "GSP 1.5"},
+  "air_max_km":                 {"value": 130,   "unit": "km",   "tag": "[C]", "source": "Twin airRangeKm (J56) / bible 3", "note": "Planning range per flight, Five Air: (0.8 x 240 kWh - 16.3 kWh of hover) / 1.353 kWh/km = 130 km (optimistic 163). Bible: about 130-160 km (was 180)"},
+  "air_min_saving_min":         {"value": 5,     "unit": "min",  "tag": "[P]", "source": "GSP 4.3 rule 3", "note": "Air mode is chosen over road only if it saves at least this much, or there is no road"},
+
+  "hs_port_ramp_in_min":        {"value": 1.0,   "unit": "min",  "tag": "[P]", "source": "this model (bible 3: the pod's own maglev, no sleds)", "note": "From the street into the port and up the ramp to the merge lane, on wheels at about 50 km/h; the Hive checks the slot and the skids while the pod rolls"},
+  "hs_liftoff_kmh":             {"value": 50,    "unit": "km/h", "tag": "[P]", "source": "Bible 3", "note": "The Halbach skids lift the pod and the wheels retract above about this speed (merge lane); on the exit lane it touches down at the same speed"},
+  "hs_lane_accel_g":            {"value": 0.12,  "unit": "g",    "tag": "[P]", "source": "GSP 4.1 / twin maglevComfortG", "note": "Merge lane 50 -> 550 km/h and exit lane 550 -> 50 km/h. Each speed change costs (v - v0)^2 / (2 a v) against cruising the same distance: 0.89 min [C]"},
+  "hs_merge_min":               {"value": 0.5,   "unit": "min",  "tag": "[P]", "source": "this model", "note": "Speed trim at the end of the merge lane to meet the gap the Hive booked in the full-speed lane, then the lateral merge"},
+  "hs_exit_touchdown_min":      {"value": 1.0,   "unit": "min",  "tag": "[P]", "source": "this model", "note": "After touch-down on the exit lane: wheels down, roll down the exit ramp and out to the street"},
+  "hs_speed_kmh":               {"value": 550,   "unit": "km/h", "tag": "[P]", "source": "GSP 3.2 / bible 3"},
+  "hs_min_km":                  {"value": 50,    "unit": "km",   "tag": "[P]", "source": "GSP 3.3"},
+  "hs_max_km":                  {"value": 1500,  "unit": "km",   "tag": "[P]", "source": "GSP 3.2", "note": "Guideways link neighbouring cities 100-1,500 km apart"},
+
+  "airport_departure_min":      {"value": 20,    "unit": "min",  "tag": "[P]", "source": "GSP 4.1", "note": "Pod docks at the aircraft bridge; no check-in, security or baggage hall"},
+  "airport_arrival_min":        {"value": 10,    "unit": "min",  "tag": "[P]", "source": "GSP 4.1"},
+  "spaceport_departure_min":    {"value": 45,    "unit": "min",  "tag": "[P]", "source": "GSP 4.1", "note": "Spur to the spaceplane stand 7, board by bridge and strap in 15, close-out and count 20, margin 3. In-pod health check on the way (0). The SP-1 is a winged runway spaceplane"},
+  "spaceport_arrival_min":      {"value": 22,    "unit": "min",  "tag": "[P]", "source": "GSP 4.1", "note": "Runway landing and taxi to the stand, vehicle made safe 8, out to the pod 7, spur back to the terminal 7"},
+  "platform_arrival_min":       {"value": 15,    "unit": "min",  "tag": "[P]", "source": "GSP 4.1", "note": "Sea platform reached only by pod air hop: 15 min, then an air hop ashore"},
+  "spaceport_spur_km":          {"value": 25,    "unit": "km",   "tag": "[P]", "source": "HXD 'Spaceport and airport'", "note": "Grid-trunk spur from the terminal to the spaceplane stands; time is inside the handling minutes, energy is counted"},
+
+  "qsa_fixed_min":              {"value": 25,    "unit": "min",  "tag": "[C]", "source": "GSP 4.2", "note": "Block-time constant fitted to the dossier's London-New York 3.5 h"},
+  "qsa_sea_kmh":                {"value": 1807,  "unit": "km/h", "tag": "[C]", "source": "GSP 4.2", "note": "Mach 1.7 at 17 km"},
+  "qsa_land_kmh":               {"value": 1220,  "unit": "km/h", "tag": "[C]", "source": "GSP 4.2", "note": "Mach 1.15 cut-off over land"},
+  "qsa_min_km":                 {"value": 500,   "unit": "km",   "tag": "[P]", "source": "GSP 4.2"},
+  "qsa_max_km":                 {"value": 6000,  "unit": "km",   "tag": "[P]", "source": "HXD"},
+  "qsa_land_fraction_default":  {"value": 1.0,   "unit": "-",    "tag": "[P]", "source": "this model", "note": "Share of a QSA route flown over land when no route is given (cautious: all of it)"},
+
+  "hx5_fixed_min":              {"value": 43,    "unit": "min",  "tag": "[C]", "source": "GSP 4.2", "note": "Fitted to the dossier's London-Tokyo 2.5 h and London-Sydney 3.9 h"},
+  "hx5_cruise_kmh":             {"value": 5382,  "unit": "km/h", "tag": "[C]", "source": "GSP 4.2", "note": "Mach 5 at 26 km (1,495 m/s)"},
+  "hx5_subsonic_kmh":           {"value": 900,   "unit": "km/h", "tag": "[P]", "source": "GSP 4.2", "note": "Speed on stretches where Mach 5 is not allowed (over land)"},
+  "hx5_route_factor_ocean":     {"value": 1.03,  "unit": "x",    "tag": "[P]", "source": "GSP 4.2", "note": "Flown km / straight line on ocean and polar routes (plan range 1.03-1.05; lower bound used)"},
+
+  "sp1_fixed_min":              {"value": 25,    "unit": "min",  "tag": "[C]", "source": "GSP 4.2", "note": "SP-1 block time = 25 + d/1,000 min for 5,000-20,000 km; fitted to London-Sydney 42 min and antipodal 45 min"},
+  "sp1_km_per_min":             {"value": 1000,  "unit": "km/min", "tag": "[C]", "source": "GSP 4.2"},
+  "sp1_long_fixed_min":         {"value": 45,    "unit": "min",  "tag": "[C]", "source": "GSP 4.2", "note": "Beyond 20,000 km (the long way round): 45 + (d - 20,000) x 2.25 / 1,000"},
+  "sp1_long_min_per_1000km":    {"value": 2.25,  "unit": "min per 1,000 km", "tag": "[C]", "source": "GSP 4.2"},
+  "sp1_long_break_km":          {"value": 20000, "unit": "km",   "tag": "[C]", "source": "GSP 4.2"},
+  "sp1_offer_threshold_km":     {"value": 12000, "unit": "km",   "tag": "[P]", "source": "GSP 4.3 rule 3 / HXD", "note": "Below this, the SP-1 is offered only for urgent trips when a hypersonic chain exists"},
+
+  "energy_rule_saving":         {"value": 0.15,  "unit": "share of door-to-door time", "tag": "[P]", "source": "GSP 4.3 rule 3", "note": "Take the lowest-energy chain unless a faster one saves at least 15%"},
+
+  "pod_occupants":              {"value": 4,     "unit": "people", "tag": "[P]", "source": "GSP 5a", "note": "People sharing one pod; pod energy is divided by this. Change with --occupants"},
+  "road_kwh_per_km":            {"value": 0.2,   "unit": "kWh per pod-km", "tag": "[P]", "source": "AEROX75 spec / GSP 1.4"},
+  "trunk_kwh_per_km":           {"value": 0.3,   "unit": "kWh per pod-km", "tag": "[P]", "source": "GSP 5a"},
+  "hs_energy_case":             {"value": "platoon", "unit": "solo | platoon", "tag": "[S]", "source": "this model", "note": "Which maglev energy figure the chains use. Change with --maglev-energy"},
+  "hs_air_density_kgm3":        {"value": 1.225, "unit": "kg/m3", "tag": "[F]", "source": "Sea-level standard atmosphere"},
+  "hs_cda_solo_m2":             {"value": 0.45,  "unit": "m2",   "tag": "[S]", "source": "AERO X-75 spec / twin: Five Air pod drag area, wheels retracted (not CFD-verified)", "note": "One pod alone in the full-speed lane"},
+  "hs_platoon_size":            {"value": 12,    "unit": "pods", "tag": "[S]", "source": "Twin (J35) / bible 3", "note": "Pods a few metres apart in the full-speed lane (virtual platoon, spacing set by the Hive); each merges and exits on its own"},
+  "hs_platoon_gap_m":           {"value": 6,     "unit": "m",    "tag": "[P]", "source": "Twin platoonGapM (J35)", "note": "Set gap between pods; never below the safe gap v x 20 ms + 2 m = 5.1 m at 550 km/h (equal-braking rule, twin). 3 m would need about 5 ms brake latency"},
+  "hs_pod_length_m":            {"value": 5.5,   "unit": "m",    "tag": "[S]", "source": "Twin podLengthM (Five Air)", "note": "Length scale of the drafting curve"},
+  "hs_draft_zero_gap_ratio":    {"value": 0.267, "unit": "-",    "tag": "[S]", "source": "Twin draftCoupledRatio (0.12 / 0.45 for a coupled pod)", "note": "Trailing pod's drag ratio at zero gap. Drafting curve r = 1 - (1 - 0.267) exp(-gap / pod length); the leader gets no benefit. At 6 m r = 0.754 (24.6% saving)"},
+  "hs_pod_mass_kg":             {"value": 1700,  "unit": "kg",   "tag": "[S]", "source": "Twin / bible 10: Five Air take-off mass held at 1,700 kg (the 35-50 kg Halbach skids are traded against payload)"},
+  "hs_other_losses_n":          {"value": 20,    "unit": "N",    "tag": "[S]", "source": "Twin (J35)", "note": "Other running losses on the guideway"},
+  "hs_magnetic_lift_to_drag":   {"value": 200,   "unit": "-",    "tag": "[S]", "source": "this model (assumed for passive Halbach / Inductrack-type skids at 550 km/h)", "note": "Magnetic drag = weight / this ratio; it falls as speed rises. 200 is an assumption, not a measured value"},
+  "hs_lsm_eff":                 {"value": 0.85,  "unit": "-",    "tag": "[S]", "source": "Twin waysideMotorEff", "note": "Track linear synchronous motor, grid to thrust"},
+  "air_hover_kwh":              {"value": 16.32, "unit": "kWh per flight", "tag": "[C]", "source": "Twin hoverBudgetKWh (J56) / roof-rotor design 2.2", "note": "Five Air, 2 min of hover in total at about 490 kW from the battery (450 kW shaft / 0.92); was 17.3 at 518 kW ducted"},
+  "air_climb_transition_kwh":   {"value": 3.24,  "unit": "kWh per flight", "tag": "[C]", "source": "Twin simulation (J56): simulated hop minus planning hop, the same at every length", "note": "Climb from 150 m to the 450 m cruise height and the transition; the planning range leaves it out, as the twin does"},
+  "air_cruise_kwh_per_km":      {"value": 1.353, "unit": "kWh per pod-km", "tag": "[C]", "source": "Twin airEnergyPerKm (J56) / roof-rotor design 2.5", "note": "Five Air at 250 km/h, rotors tilted 11 degrees, from the battery (311 kW shaft / 0.92). Optimistic case 1.08 [P]. Corrects the old 0.91 (0.5-1.0)"},
+
+  "qsa_kwh_per_seat_km":        {"value": 1.15,  "unit": "kWh per seat-km", "tag": "[C]", "source": "HXD table", "note": "Hydrogen energy at the hub"},
+  "hx5_kwh_per_seat_km":        {"value": 1.58,  "unit": "kWh per seat-km", "tag": "[C]", "source": "HXD table"},
+  "sp1_kwh_per_seat_km":        {"value": 7.8,   "unit": "kWh per seat-km", "tag": "[C]", "source": "HXD table"},
+  "qsa_kwh_per_seat_full":      {"value": 6900,  "unit": "kWh per seat, full flight", "tag": "[C]", "source": "HXD table", "note": "Upper bound: a whole flight's energy / seats"},
+  "hx5_kwh_per_seat_full":      {"value": 31500, "unit": "kWh per seat, full flight", "tag": "[C]", "source": "HXD table"},
+  "sp1_kwh_per_seat_full":      {"value": 156000,"unit": "kWh per seat, full flight", "tag": "[C]", "source": "HXD table / bible 4", "note": "Up to about 156 MWh; about 166 MWh on the longest way round, where the seat-km figure is higher and is reported instead"},
+
+  "city_kwh_per_resident_day":  {"value": 13.35, "unit": "kWh per resident per day", "tag": "[C]", "source": "Bible 4 and 9 (city balance about 13.3-13.4 GWh/day for 1 million people, 2026-11-25, with roof-rotor air hops; 12.9 before, 9.46 the 2026 baseline)", "note": "Used only to express seat energy as years of one resident's share"}
+}

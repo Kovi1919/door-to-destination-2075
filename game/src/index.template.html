@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Door to Destination 2075 · Globe Journey</title>
+<meta name="description" content="Door to Destination 2075: Globe Journey. Pick any two places on Earth, or a space habitat, and play the door-to-door trip of 2075: three-mode pods (road, air, high-speed sled), Gates, hypersonic airliners and spaceplanes. Times come from the project's open timing model. Concept 2075, simulated.">
+<style>/*STYLE*/</style>
+<!--IMPORTMAP-->
+</head>
+<body>
+<canvas id="view" aria-label="3D view"></canvas>
+<div id="labels"></div>
+<div id="insetRing" aria-hidden="true"></div>
+<div id="fade" aria-hidden="true"></div>
+
+<header id="top">
+  <div class="brand">
+    <div class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 19c6-1 10-6 22-9" fill="none" stroke="#FFC93C" stroke-width="2.2" stroke-linecap="round"/><circle cx="27" cy="10" r="2.2" fill="#FFC93C"/></svg></div>
+    <div><div class="t1">Door to Destination <b>2075</b></div><div class="t2">Globe Journey</div></div>
+  </div>
+  <div class="concept">Concept 2075 · simulated</div>
+  <div id="tripbar" aria-label="Trip">
+    <div class="route" id="trip"></div>
+    <div class="clockrow"><span class="cap">door to door</span><span id="clk">00:00:00</span><span class="of">of <b id="totTop"></b></span><span id="eta" class="eta"></span><span id="comp" class="comp"></span></div>
+    <div class="tripprog"><i id="tripFill"></i></div>
+  </div>
+  <div class="tools">
+    <button id="helpBtn" class="tool" title="Controls (?)" aria-label="Show the controls">?</button>
+    <button id="cleanBtn" class="tool" title="Hide the interface (H)" aria-label="Hide the interface"><svg viewBox="0 0 24 24"><path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="exit" class="tool" title="Back to the planner (Esc)" aria-label="Back to the planner">✕</button>
+  </div>
+</header>
+
+<aside id="planner" class="panel">
+  <h1>Anywhere to anywhere, door to door</h1>
+  <p class="lede">Pick a start and a destination: 55 places on every continent, or a station in orbit. The pod takes you from the door to the high-speed road and the airport, and a hypersonic airliner or spaceplane does the rest.</p>
+  <div class="pick">
+    <label><span>From</span><select id="origin" aria-label="Start"></select></label>
+    <button id="swap" class="ghost" title="Swap" aria-label="Swap start and destination">⇅</button>
+    <label><span>To</span><select id="dest" aria-label="Destination"></select></label>
+  </div>
+  <div id="choiceRow" class="seg2"><button data-choice="fastest" class="on">Fastest</button><button data-choice="default">Hive default · energy rule</button></div>
+  <div id="summary"></div>
+  <button id="start" class="cta">Play the journey <span>▶</span></button>
+  <div class="feat"><div class="cap">Featured journeys</div><div id="featured"></div></div>
+  <div class="gfx"><span>Graphics</span><div class="seg2"><button data-q="auto" class="on">Auto</button><button data-q="high">High</button><button data-q="low">Low</button></div></div>
+  <div class="gfx"><span title="Bright lights bleed a little, as in a camera. It costs frame rate; Auto turns it off if frames run slow.">Glow</span><div class="seg2"><button data-glow="1" class="on">On</button><button data-glow="0">Off</button></div></div>
+  <p class="fine">Click places on the globe: first the start, then the destination. Zoom in to see every place. Drag to turn the globe, scroll to zoom. Times on Earth: <code>timing-model/</code> (same data and rules). No data leaves this page.</p>
+</aside>
+
+<section id="legcard" class="panel" aria-label="What is happening now">
+  <div class="mode"><span id="lcIco" class="ico"></span><span id="lcMode"></span><em id="lcStep"></em></div>
+  <div class="phase" id="lcPhase"></div>
+  <div class="label" id="lcLabel"></div>
+  <div id="lcRows"></div>
+  <div id="rules" class="rulerow"></div>
+  <div class="next" id="lcNext"></div>
+</section>
+
+<div id="clocks"><span id="loc"></span></div>
+
+<section id="cmp26" class="panel small">
+  <div class="cap">Same trip, same moment</div>
+  <div class="row26"><span class="y">2075</span><div class="barwrap"><div class="bar75"></div><i id="mark75" class="mk"></i></div><b id="tot75"></b></div>
+  <div class="row26"><span class="y">2026</span><div class="barwrap"><div class="bar26" id="bar26"></div><i id="mark26" class="mk"></i></div><b id="tot26"></b></div>
+  <div class="where" id="where26"></div><div class="where dim" id="left26"></div>
+</section>
+
+<footer id="dock" class="panel" aria-label="Flight deck">
+  <div class="deck">
+    <div class="ctrl">
+      <button id="prev" class="ghost" title="Previous step (←)" aria-label="Previous step">⏮</button>
+      <button id="play" class="playbtn" title="Play or pause (space)" aria-label="Play or pause"><span class="pz">❚❚</span><span class="pl">▶</span></button>
+      <button id="next" class="ghost" title="Next step (→)" aria-label="Next step">⏭</button>
+      <div class="speeds" title="Playback speed (keys 1, 2, 4)"><button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button></div>
+    </div>
+    <div class="inst spd" aria-label="Speed">
+      <div class="dialbox">
+        <svg viewBox="0 0 200 112" class="dial" aria-hidden="true"><path class="trk" d="M16 100 A84 84 0 0 1 184 100" pathLength="100"/><path class="val" id="gArc" d="M16 100 A84 84 0 0 1 184 100" pathLength="100" stroke-dasharray="0 100"/><g id="gTicks"></g></svg>
+        <div class="read"><b id="gSpd">0</b><span>km/h</span></div>
+      </div>
+      <div class="side"><div class="cap">Speed</div><em id="gSub"></em><small id="gMax"></small></div>
+    </div>
+    <div class="inst alt" aria-label="Height">
+      <div class="read2"><div class="cap">Height</div><div class="num"><b id="gAlt">0</b><span id="gAltU">m</span></div><em id="gAltSub"></em></div>
+      <div class="ctx">
+        <section id="ladder" aria-label="Airspace layers"><div class="lad">
+          <div class="band b6"><span>Airliners 3,000 m +</span></div><div class="band b5"><span>Priority 1,500–3,000</span></div><div class="band b4"><span>Regional 600–1,500</span></div>
+          <div class="band b3"><span>Local 300–600</span></div><div class="band b2"><span>Quiet gap 150–300</span></div><div class="band b1"><span>Lift column 0–150</span></div>
+          <div id="ladPod" data-alt=""></div></div></section>
+        <section id="profile"><svg id="profSvg" viewBox="0 0 300 92" preserveAspectRatio="none"></svg><div id="profTitle" hidden></div></section>
+        <div id="gnd"><b id="gndT"></b><span id="gndD"></span></div>
+      </div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="cap">This step</div><b id="tLeg"></b><div class="bar"><i id="tLegFill"></i></div><em id="tLegSub"></em></div>
+      <div class="tile"><div class="cap">Arrives in</div><b id="tEta"></b><em id="tEtaSub"></em></div>
+      <div class="tile t3"><div class="cap">Energy · per passenger</div><b id="tEn"></b><em id="tEnSub"></em></div>
+    </div>
+  </div>
+  <div class="tlwrap"><div id="tl"></div></div>
+</footer>
+
+<section id="help" class="panel" aria-label="Controls">
+  <div class="cap">Controls</div>
+  <div class="keys">
+    <div><kbd>Space</kbd><span>play or pause</span></div><div><kbd>←</kbd> <kbd>→</kbd><span>previous or next step</span></div>
+    <div><kbd>1</kbd> <kbd>2</kbd> <kbd>4</kbd><span>playback speed</span></div><div><kbd>H</kbd><span>hide or show the interface</span></div>
+    <div><kbd>?</kbd><span>this list</span></div><div><kbd>Esc</kbd><span>back to the planner</span></div>
+  </div>
+  <p>Click any step on the timeline to jump to it. The dial shows the speed of whatever is carrying you now: the pod or the aircraft. The clock runs in trip time; the small "time ×" figure says how much each scene is sped up.</p>
+  <button id="helpClose" class="ghost wide">Close</button>
+</section>
+<button id="showUi" class="tool">Show the interface · H</button>
+<div id="hint">Space pause · ← → steps · 1 2 4 speed · H hide · ? help</div>
+
+<section id="end" class="panel">
+  <div class="cap">Journey complete</div>
+  <h2 id="endTitle"></h2>
+  <div id="endBody"></div>
+  <div class="endbtns"><button id="again" class="cta">Play again</button><button id="newtrip" class="ghost wide">New journey</button></div>
+</section>
+
+<script type="module">/*SCRIPT*/</script>
+</body>
+</html>

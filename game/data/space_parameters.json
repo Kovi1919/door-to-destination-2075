@@ -1,0 +1,177 @@
+{
+ "_about": "Orbital legs and station facts for the game's space trips. Design as directed by the user: six identical cylinder stations (Daedalus, Destiny, Aurora, Apollo, Enterprise, Challenger) in ONE ring over the equator, 500 km up, 60 degrees apart (confirmed 24 Nov 2026). Every airport serves both hypersonic aircraft and spaceplanes, and a trip to a station is ONE spaceplane flight from the airport the traveller starts at: no feeder flight and no change of aircraft (user, 25 Nov 2026). No Transfer Wheel, no Orchard Ring, no L5 liner. The Earth part of every space trip comes from the timing model; the legs in this file are the game's proposal.",
+ "stations": {
+  "value": [
+   {
+    "id": "daedalus",
+    "name": "Daedalus",
+    "raan": 0,
+    "phase": 0
+   },
+   {
+    "id": "destiny",
+    "name": "Destiny",
+    "raan": 0,
+    "phase": 60
+   },
+   {
+    "id": "aurora",
+    "name": "Aurora",
+    "raan": 0,
+    "phase": 120
+   },
+   {
+    "id": "apollo",
+    "name": "Apollo",
+    "raan": 0,
+    "phase": 180
+   },
+   {
+    "id": "enterprise",
+    "name": "Enterprise",
+    "raan": 0,
+    "phase": 240
+   },
+   {
+    "id": "challenger",
+    "name": "Challenger",
+    "raan": 0,
+    "phase": 300
+   }
+  ],
+  "unit": "",
+  "tag": "[S]",
+  "source": "user's names and the user-confirmed ring (24 Nov 2026)",
+  "note": "Six identical stations in one equatorial ring, 60 degrees (6,878 km) apart. They fly the same circle, so they can never meet."
+ },
+ "station_alt_km": {
+  "value": 500,
+  "unit": "km",
+  "tag": "[S]",
+  "source": "game proposal",
+  "note": "Low Earth orbit: about 1.5 h from a Gate; the Earth's magnetic field cuts the radiation there, but it does nothing against debris"
+ },
+ "station_inclination_deg": {
+  "value": 0,
+  "unit": "deg",
+  "tag": "[S]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "An equatorial ring. Near the equator the Earth's magnetic field turns away most cosmic rays, so the dose inside is about 13 to 14 mSv a year behind a 2.1 t/m2 wall, below the 20 mSv a year limit for radiation workers (Globus and Strout 2017). In an inclined orbit the same wall would give about three times as much. A flight from an airport away from the equator reaches the ring by an arc to the equator first."
+ },
+ "station_period_min": {
+  "value": 94.6,
+  "unit": "min",
+  "tag": "[C]",
+  "source": "orbit at 500 km"
+ },
+ "sp1o_to_station_min": {
+  "value": 90,
+  "unit": "min",
+  "tag": "[S]",
+  "source": "Orbital habitats tables (spaceplane to low orbit 1.5-3 h)",
+  "note": "From a runway on the equator: climb, catch the station (one comes over every 17 minutes) and close in. From any other airport the SP-1/O first cruises to the equator at sp1o_cruise_kmh (about Mach 8), then climbs: one flight, no change of aircraft."
+ },
+ "station_dock_min": {
+  "value": 30,
+  "unit": "min",
+  "tag": "[A]",
+  "source": "game assumption",
+  "note": "Dock at the axis port on the non-spinning end shield; lift down the end wall to Harbour Town"
+ },
+ "station_radius_m": {
+  "value": 830,
+  "unit": "m",
+  "tag": "[C]",
+  "source": "bible 4",
+  "note": "cylinder, diameter = length = 1.66 km, 1 rpm, 0.93 g; the axis is square to the Sun"
+ },
+ "station_length_m": {
+  "value": 1660,
+  "unit": "m",
+  "tag": "[C]",
+  "source": "bible 4"
+ },
+ "station_shield_t_per_m2": {
+  "value": 2.1,
+  "unit": "t/m2",
+  "tag": "[C]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "Aluminium pressure hull 0.40 m plus lunar-rock debris armour, mean 1.0 t/m2. The end caps are light discs of solar skin over layered bumpers; they turn with the drum. Only the dock hub on the axis does not spin."
+ },
+ "debris_note": {
+  "value": "no",
+  "unit": "",
+  "tag": "[F]",
+  "source": "physics",
+  "note": "Can the Earth's magnetic field protect a station from space debris? No. The field turns charged particles (radiation); debris is uncharged matter moving at about 7-8 km/s and is not deflected"
+ },
+ "moon_distance_km": {
+  "value": 384400,
+  "unit": "km",
+  "tag": "[F]",
+  "source": "mean Earth-Moon distance"
+ },
+ "station_light_tunnels": {
+  "value": 48,
+  "unit": "tunnels",
+  "tag": "[C]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "4 rows of 12, each 4 m across, with a 12 m sun-tracking collector outside. Each beam rises to a fixed mirror on the spine and comes down on one of 16 sun squares, 12 m across, at about 790 W/m2. Together 0.007% of the living wall."
+ },
+ "station_mass_mt": {
+  "value": 28,
+  "unit": "Mt",
+  "tag": "[C]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "Per station."
+ },
+ "station_dose_msv_per_year": {
+  "value": 14,
+  "unit": "mSv/yr",
+  "tag": "[F]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026; Globus and Strout 2017",
+  "note": "13.3 to 13.8 in the source's table for 1 to 2 t/m2 at the equator, 500 km; the station note rounds to about 14. Below the 20 mSv a year worker limit. To be calculated for the real wall."
+ },
+ "station_sky_light_lux": {
+  "value": 10000,
+  "unit": "lux",
+  "tag": "[C]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "Sun-spectrum electric light on the 70 m spine, at midday; 366 MW at 250 lm/W. Storage carries it through each eclipse."
+ },
+ "station_power_mw": {
+  "value": 840,
+  "unit": "MW",
+  "tag": "[C]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "Solar skin on the drum and both end caps, averaged over the orbit at the equinox."
+ },
+ "station_radiator_width_m": {
+  "value": 76,
+  "unit": "m",
+  "tag": "[C]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "Two radiator rings at the drum ends."
+ },
+ "station_pass_over_gate_min": {
+  "value": 17,
+  "unit": "min",
+  "tag": "[C]",
+  "source": "PRODUCTION/DAEDALUS_V7_LOW_ORBIT.md (jobs J34, J43); the ring was confirmed by the user on 24 Nov 2026",
+  "note": "A station passes over an equatorial Gate every 17 minutes."
+ },
+ "sp1o_turn_into_ring": {
+  "value": "aero-assisted",
+  "unit": "",
+  "tag": "[S]",
+  "source": "game proposal after the user's direction of 25 Nov 2026",
+  "note": "A flight from a high latitude must turn east into the equatorial ring. The game assumes the spaceplane makes this turn on its wings in the upper air as it crosses the equator. The propellant and heating this costs are NOT modelled; it is the largest open point of the one-flight rule."
+ },
+ "sp1o_cruise_kmh": {
+  "value": 8700,
+  "unit": "km/h",
+  "tag": "[S]",
+  "source": "producer decision 25 Nov 2026 (job J68), after the user's standing rule: only real physics limits are limits",
+  "note": "Phase 1 of the one SP-1/O flight to a station: an air-breathing hypersonic cruise inside the atmosphere from the airport to the equator, turning with wing lift, at about Mach 8. Precedent: NASA's X-43A scramjet flew at Mach 9.6 in 2004. Phase 2 is the rocket climb to the ring (sp1o_to_station_min). Not modelled: the propellant and heating of the turn into the equatorial plane."
+ }
+}

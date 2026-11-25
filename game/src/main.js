@@ -1,0 +1,606 @@
+// Door to Destination 2075: Globe Journey. Concept 2075, simulated. No tracking, no storage, no network calls.
+import * as THREE from 'three';
+import DATA from '../data/journeys.json';
+import { V3, clamp, lerp, smooth, seg, easeInOut, ll2v, v2ll, fmtHM, fmtClock, fmtInt, fmtKwh, gcKm, studioEnv, DEG } from './util.js';
+import { MODE } from './modes.js';
+import { Globe, altitudeProfile, kmToU, slerp, sp1oCruiseShare, SP1O_CRUISE_KMH } from './globe.js';
+import { StreetScene } from './street.js';
+import { AirScene, LAYERS } from './air.js';
+import { CorridorScene } from './corridor.js';
+import { HubScene } from './hub.js';
+import { SpaceScene } from './space.js';
+import { CruiseScene } from './cruise.js';
+import { EffectComposer } from 'three-addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three-addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three-addons/postprocessing/OutputPass.js';
+
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const PLACES = Object.fromEntries(DATA.places.map((p) => [p.id, p]));
+const HUBS = Object.fromEntries(DATA.hubs.map((h) => [h.id, h]));
+// six identical stations in low orbit; the player chooses any start and any destination
+const STATIONS = Object.fromEntries(DATA.stations.map((s) => [s.id, { id: s.id, name: s.name, sub: 'station · equatorial ring, 500 km', space: true }]));
+const HOME = 'orseg', REGIONS = ['Europe', 'Africa', 'Asia', 'North America', 'South America', 'Oceania'];
+// journeys.json stores each distinct leg once; a chain is a list of indices into DATA.legs
+const LEGS = DATA.legs;
+const chainOf = (c) => c && ({ option: c.option, vehicle: c.vehicle, legs: c.legs.map((i) => LEGS[i]), min: c.legs.reduce((a, i) => a + LEGS[i].min, 0), kwh_per_pax: c.kwh, kwh_per_pax_upper: c.kwh_upper, from_hub: c.from_hub, to_hub: c.to_hub, flags: c.flags });
+function tripOf(o, d) { const t = DATA.trips[`${o}>${d}`]; return t ? { kind: { m: 'model', r: 'reversed', a: 'auto' }[t.k], pair_id: t.pair, km: t.km, fastest: chainOf(t.f), default: t.d ? chainOf(t.d) : null, y2026: t.y } : null; }
+const OCC = DATA.occupants;
+
+// ------------------------------------------------------------------ renderer and scenes
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('shots') });
+// Quality: a 3200 x 2000 laptop screen is 6.4 million pixels, so the drawing buffer is capped (about 2.4 million in
+// Auto) and, if frames still run slow, Auto steps the resolution down and then turns shadows off.
+const QUAL = { mode: Q.get('q') || 'auto', scale: 1, shadows: true, glow: !Q.has('noglow'), glowWanted: !Q.has('noglow'), slowT: 0, settle: 0 };
+function pixelRatio() {
+  if (Q.has('shots')) return 1;
+  const cap = { high: 4.4e6, auto: 2.4e6, low: 1.1e6 }[QUAL.mode] || 2.4e6;
+  return Math.max(.5, Math.min(window.devicePixelRatio || 1, Math.sqrt(cap / (window.innerWidth * window.innerHeight))) * QUAL.scale);
+}
+function applyQuality() {
+  renderer.setPixelRatio(pixelRatio()); renderer.setSize(window.innerWidth, window.innerHeight, false);
+  if (composer) { composer.setPixelRatio(pixelRatio()); composer.setSize(window.innerWidth, window.innerHeight); }
+  const sh = QUAL.shadows && QUAL.mode !== 'low';
+  for (const S of Object.values(scenes)) if (S.sunL && 'castShadow' in S.sunL && S.wantsShadow !== false) S.sunL.castShadow = sh && !!S.hasShadow;
+  for (const b of document.querySelectorAll('[data-q]')) b.classList.toggle('on', b.dataset.q === QUAL.mode);
+  for (const b of document.querySelectorAll('[data-glow]')) b.classList.toggle('on', (b.dataset.glow === '1') === (QUAL.glow && QUAL.mode !== 'low'));
+}
+function autoQuality(rawMs) {
+  if (QUAL.mode !== 'auto' || Q.has('shots') || document.hidden) return;
+  if (QUAL.settle > 0) { QUAL.settle -= rawMs; return; }
+  QUAL.avg = QUAL.avg === undefined ? rawMs : QUAL.avg * .95 + rawMs * .05;
+  QUAL.slowT = QUAL.avg > 24 ? QUAL.slowT + rawMs : 0;              // under about 42 frames a second
+  if (QUAL.slowT > 1500) {
+    if (QUAL.glow) QUAL.glow = false; else if (QUAL.scale > .62) QUAL.scale *= .8; else if (QUAL.shadows) QUAL.shadows = false; else return;   // the glow is the first luxury to go
+    QUAL.slowT = 0; QUAL.settle = 1200; QUAL.avg = undefined; applyQuality();
+  }
+}
+renderer.setPixelRatio(pixelRatio());
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const env = studioEnv(renderer);
+// Glow: bright things (light bars, engine plumes, the Sun, lamps) bleed a little light, as in a camera. The scene is
+// drawn into a float buffer, the bright part is blurred and added back, then tone-mapped. Off in Low; Auto drops it if frames run slow.
+let composer = null, rpass = null;
+{ const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: +(Q.get('aa') || 4) });
+  composer = new EffectComposer(renderer, rt); rpass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera()); composer.addPass(rpass);
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), .3, .5, 1.05)); composer.addPass(new OutputPass()); }
+function draw(scene, camera) { if (QUAL.glow && QUAL.mode !== 'low') { rpass.scene = scene; rpass.camera = camera; composer.render(); } else renderer.render(scene, camera); }
+const ctx = { renderer, env };
+const globe = new Globe(DATA, $('labels'));
+// The five local scenes are built one per frame after the globe is on screen, and each is warmed up (shaders
+// compiled, textures uploaded) so that no scene stalls the first time it appears.
+const scenes = {};
+let ready = false;
+const BUILD = [['street', () => new StreetScene(ctx)], ['air', () => new AirScene(ctx)], ['corridor', () => new CorridorScene(ctx)], ['hub', () => new HubScene(ctx)], ['space', () => new SpaceScene(ctx)], ['cruise', () => new CruiseScene(ctx)]];
+function warm(S) {
+  const hidden = [], seen = new Set();
+  S.scene.traverse((o) => {
+    if (!o.visible) { hidden.push(o); o.visible = true; }
+    for (const m of (Array.isArray(o.material) ? o.material : o.material ? [o.material] : [])) for (const k of ['map', 'emissiveMap', 'alphaMap']) { const tx = m[k]; if (tx && tx.isTexture && !seen.has(tx)) { seen.add(tx); renderer.initTexture(tx); } }
+  });
+  // shaders differ between drawing to the screen and drawing to the glow buffer: warm the one that will be used
+  const glow = QUAL.glow && QUAL.mode !== 'low'; if (glow) renderer.setRenderTarget(composer.renderTarget1);
+  renderer.compile(S.scene, S.camera);
+  if (S.warmExtra) S.warmExtra(renderer);
+  if (glow) renderer.setRenderTarget(null);
+  for (const o of hidden) o.visible = false;
+}
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+async function buildScenes() {
+  const btn = $('start'), label = btn.innerHTML;
+  for (let i = 0; i < BUILD.length; i++) {
+    btn.disabled = true; btn.innerHTML = `Preparing the scenes… ${i + 1} of ${BUILD.length}`;
+    await nextFrame();
+    const [k, make] = BUILD[i], t0 = performance.now(); scenes[k] = make(); scenes[k].hasShadow = !!(scenes[k].sunL && scenes[k].sunL.castShadow);
+    const t1 = performance.now(); await nextFrame(); const t2 = performance.now(); warm(scenes[k]); buildTimes[k] = [Math.round(t1 - t0), Math.round(performance.now() - t2)];
+  }
+  ready = true; btn.innerHTML = label; btn.disabled = !state.J; applyQuality(); QUAL.settle = 1500;
+  if (pendingStart) { const s = pendingStart; pendingStart = null; s(); }
+}
+let pendingStart = null; const buildTimes = {};
+
+// ------------------------------------------------------------------ journeys
+function chainFor(o, d, choice) {
+  if (STATIONS[d]) {
+    const s = DATA.space[o]; if (!s) return null;
+    return { kind: 'space', space: s, legs: s.legs.map((i) => LEGS[i]), min: s.min, vehicle: 'SP1O', y2026: null, trip: null };
+  }
+  const t = tripOf(o, d); if (!t) return null;
+  const c = (choice === 'default' && t.default) ? t.default : t.fastest;
+  return { kind: t.kind, trip: t, chain: c, legs: c.legs, min: c.min, vehicle: c.vehicle, y2026: t.y2026 || null };
+}
+function buildJourney(o, d, choice = 'fastest') {
+  const J = chainFor(o, d, choice); if (!J) return null;
+  const origin = PLACES[o], dest = PLACES[d] || STATIONS[d];
+  const legs = J.legs.map((l) => ({ ...l }));
+  const beats = []; let t0 = 0;
+  legs.forEach((l, i) => {
+    const prev = legs[i - 1], next = legs[i + 1];
+    const b = { leg: l, i, t0, mode: l.mode, info: {} };
+    switch (l.mode) {
+      case 'DOOR': if (next && next.mode === 'A') { b.scene = 'air'; b.info.door = true; } else { b.scene = 'street'; b.info.beat = 'door'; } break;
+      case 'STREETS': case 'R': b.scene = 'street'; b.info.beat = 'drive'; break;
+      case 'T': case 'H': {
+        b.scene = 'corridor'; if (l.mode === 'H') l.label = l.label.replace('on a carrier sled at 550 km/h', 'on its own maglev at 550 km/h').replace('on the pod\'s own maglev', 'on its own maglev');
+        // what the road starts from and leads to, so the scene joins its neighbours
+        const pm = prev && prev.mode, nm = next && next.mode, gname = (x) => ((x && x.label.match(/at (.*?):/)) || [])[1] || 'Gate';
+        b.info = { startKind: pm === 'A' ? 'pad' : pm === 'ARR' ? 'gate' : 'city', endKind: nm === 'DEP' ? 'gate' : nm === 'A' ? 'pad' : 'city', gateName: pm === 'ARR' ? gname(prev) : nm === 'DEP' ? gname(next) : '' };
+        break;
+      }
+      case 'A': b.scene = 'air'; b.info.flip = legs.slice(0, i).some((x) => ['SP1', 'HX5', 'QSA'].includes(x.mode)); break;
+      case 'DEP': case 'ARR': {
+        const gate = /Spaceport|Platform/.test(l.label), dep = l.mode === 'DEP';
+        const fly = dep ? next : prev; const hub = HUBS[(dep ? J.chain?.from_hub : J.chain?.to_hub)] || null;
+        const gateName = (l.label.match(/at (.*?):/) || [])[1] || '';
+        const gateHub = DATA.hubs.find((h) => h.name === gateName);
+        b.scene = 'hub'; b.info = { hubKind: gate ? 'gate' : 'airport', dir: dep ? 'dep' : 'arr', vehicle: fly ? fly.mode : 'HX5', hubName: gateName, seaPlatform: !!(gateHub && gateHub.sea_platform) };
+        // Gates are runway spaceports (user, 2026-11-24): the handling minutes are the model's, the wording is the new design's
+        if (gate) l.label = dep ? `Spaceport departure at ${gateName}: spur to the stand, board from the pod, taxi, runway take-off`
+          : /Platform/.test(l.label) ? `Platform arrival at ${gateName}: runway landing, taxi in, into a waiting pod` : `Spaceport arrival at ${gateName}: runway landing, taxi in, pod and cassette meet at the stand, spur to the terminal`;
+        break;
+      }
+      case 'QSA': case 'HX5': case 'SP1': case 'SP1O': b.scene = 'globe'; b.cruise = l.mode === 'SP1O' ? [.3, .62] : [.2, .52]; break;   // part of the flight is shown from alongside the aircraft
+      case 'DOCK': b.scene = 'space'; b.info = { kind: 'dock-station', stationName: dest.name }; break;
+      default: b.scene = 'globe';
+    }
+    b.secs = MODE[l.mode]?.secs || 10;
+    beats.push(b); t0 += l.min;
+  });
+  if (STATIONS[d]) beats.push({ leg: { mode: 'INSIDE', label: `Down the end-wall lift to Harbour Town: inside ${dest.name}, the land closes overhead`, min: 0, km: 0, pod_kwh: 0, seat_kwh: 0, from: null, to: null }, i: legs.length, t0, mode: 'INSIDE', scene: 'space', info: { kind: 'inside-meridian', stationName: dest.name }, secs: 20 });
+  const lastHop = !STATIONS[d] && legs[legs.length - 1].mode === 'A';
+  if (lastHop) beats.push({ leg: { mode: 'ARRIVE', label: `Road mode from the garden pad to the door, ${dest.name}`, min: 0, km: 0, pod_kwh: 0, seat_kwh: 0, from: [dest.lat, dest.lon], to: [dest.lat, dest.lon] }, i: legs.length, t0, mode: 'ARRIVE', scene: 'air', info: { homeArrive: true }, secs: 9 });
+  else if (!STATIONS[d]) beats.push({ leg: { mode: 'ARRIVE', label: `Road mode through the city to the kerb at the door, ${dest.name}`, min: 0, km: 0, pod_kwh: 0, seat_kwh: 0, from: [dest.lat, dest.lon], to: [dest.lat, dest.lon] }, i: legs.length, t0, mode: 'ARRIVE', scene: 'street', info: { beat: 'arrive', destName: dest.name }, secs: 30, until: () => scenes.street.isParked() });
+  // city streets after the flight are the drive in from the highway; a street beat that follows another carries straight on
+  { const fi = beats.findIndex((b) => ['SP1', 'HX5', 'QSA'].includes(b.mode)); beats.forEach((b, i) => { if (b.scene === 'street') { b.info.inbound = fi >= 0 && i > fi; b.info.continuing = i > 0 && beats[i - 1].scene === 'street'; } }); }
+  // departure at 08:00 local solar time, 15 March 2075
+  const startUTC = Date.UTC(2075, 2, 15, 8, 0) - origin.lon / 15 * 3600e3;
+  // a space trip is timed to a station pass: one crosses any meridian of the equator every 17 minutes
+  const spb = beats.find((b) => b.mode === 'SP1O');
+  if (spb) { const s = J.space; spb.leg.to = globe.alignStation(d, s.gate_lat, s.gate_lon, startUTC + spb.t0 * 6e4, startUTC + (spb.t0 + spb.leg.min) * 6e4); spb.leg.label = spb.leg.label.replace('to the station', `to ${dest.name}`); }
+  const legSum = legs.reduce((a, l) => a + l.min, 0);
+  return { o, d, origin, dest, choice, legs, beats, total: legSum, J, startUTC, space: !!STATIONS[d] };
+}
+
+// ------------------------------------------------------------------ UI: planner
+const state = { o: 'orseg', d: 'singapore', choice: 'fastest', J: null, playing: false, speed: 1, bi: 0, bt: 0, mode: 'plan', ended: false };
+{ const byRegion = (sel) => { for (const reg of REGIONS) { const g = document.createElement('optgroup'); g.label = reg; for (const p of DATA.places.filter((q) => q.region === reg).sort((a, b) => a.name.localeCompare(b.name))) g.appendChild(new Option(p.id === HOME ? `Home · ${p.name}` : p.name + (p.rural ? ' · village' : ''), p.id)); sel.appendChild(g); } };
+  byRegion($('origin')); byRegion($('dest'));
+  const g3 = document.createElement('optgroup'); g3.label = 'Stations in orbit'; for (const s of Object.values(STATIONS)) g3.appendChild(new Option(`${s.name} · ${s.sub}`, s.id)); $('dest').appendChild(g3); }
+const FEATURED = [[HOME, 'singapore'], ['london', 'sydney'], ['paris', 'tokyo'], ['zermatt', 'ollantaytambo'], ['new_york', 'daedalus'], ['nairobi', 'apollo']];
+for (const [o, d] of FEATURED) {
+  const b = document.createElement('button'); b.className = 'chip'; const dn = (PLACES[d] || STATIONS[d]).name;
+  b.innerHTML = `${o === HOME ? 'Home' : PLACES[o].name} <span>→</span> ${dn}`; if (STATIONS[d]) b.classList.add('space');
+  b.onclick = () => { state.o = o; state.d = d; plan(); };
+  $('featured').appendChild(b);
+}
+$('origin').onchange = () => { state.o = $('origin').value; plan(); };
+$('dest').onchange = () => { state.d = $('dest').value; plan(); };
+$('swap').onclick = () => { if (STATIONS[state.d]) return; [state.o, state.d] = [state.d, state.o]; plan(); };
+for (const b of document.querySelectorAll('[data-choice]')) b.onclick = () => { state.choice = b.dataset.choice; plan(); };
+$('start').onclick = () => startJourney();
+// click a place on the globe: first the start, then the destination, and so on; a station is always a destination
+$('labels').addEventListener('click', (e) => {
+  const id = e.target?.dataset?.id; if (!id || state.mode !== 'plan' || !(PLACES[id] || STATIONS[id])) return;
+  if (STATIONS[id] || state.pickNext === 'd') { if (id !== state.o) { state.d = id; state.pickNext = 'o'; } } else { if (id === state.d) state.d = state.o; state.o = id; state.pickNext = 'd'; }
+  plan();
+});
+
+// our own step icons (24 x 24, drawn as strokes)
+const ICONS = {
+  door: '<path d="M4 11l8-6 8 6v8H4z"/><path d="M10 19v-5h4v5"/>',
+  road: '<path d="M8 3L5 21M16 3l3 18M12 5v3M12 11v3M12 17v3"/>',
+  air: '<circle cx="6" cy="7" r="3"/><circle cx="18" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 12h6M12 10v4"/>',
+  hs: '<path d="M2 18h20M2 6h20M4 12h11M12 9l3 3-3 3"/>',
+  dep: '<path d="M3 20h18M4 15l4 1 11-6c1.5-.8 2.6.4 1.4 1.5L11 18l-5 .5z"/>',
+  arr: '<path d="M3 20h18M20 15l-4 1L5 10c-1.5-.8-2.6.4-1.4 1.5L13 18l5 .5z"/>',
+  flight: '<path d="M12 2l2.4 8.5L21 17l-6.5-1.5L13.5 21h-3l-1-5.5L3 17l6.6-6.5z"/>',
+  space: '<path d="M12 7l1.7 5.6 4.5 4.3-4.5-1-.7 3.6h-2l-.7-3.6-4.5 1 4.5-4.3z"/><path d="M4 6a11 11 0 0 1 16 0"/>',
+  dock: '<path d="M5 7.5C5 5 19 5 19 7.5v9C19 19 5 19 5 16.5z"/><path d="M5 7.5C5 10 19 10 19 7.5M12 10v9"/>',
+  town: '<path d="M3 20h18M7 20v-5M4.5 15a2.5 3.5 0 1 1 5 0zM12 20v-7l4-3 4 3v7"/>',
+};
+const ICON_OF = { DOOR: 'door', ARRIVE: 'door', STREETS: 'road', R: 'road', T: 'road', A: 'air', H: 'hs', DEP: 'dep', ARR: 'arr', QSA: 'flight', HX5: 'flight', SP1: 'space', SP1O: 'space', DOCK: 'dock', INSIDE: 'town' };
+const icon = (mode) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[ICON_OF[mode] || 'road']}</svg>`;
+const stepName = (b) => (b.mode === 'ARRIVE' ? 'To the door' : (MODE[b.mode] || {}).short || 'Step');
+function legChips(legs) {
+  return legs.map((l) => { const m = MODE[l.mode] || {}; return `<span class="lc" style="--c:${m.color}" title="${l.label} · ${fmtHM(l.min)}">${m.short}</span>`; }).join('');
+}
+function energyOf(J) {
+  if (J.space) { const s = J.J.space; return { pax: s.kwh, note: 'Earth part only: the flight to orbit is not in the timing model' }; }
+  return { pax: J.J.chain.kwh_per_pax, upper: J.J.chain.kwh_per_pax_upper, note: '' };
+}
+function plan() {
+  if ($('origin').value !== state.o) $('origin').value = state.o; if ($('dest').value !== state.d) $('dest').value = state.d;
+  globe.setSelected(state.o, state.d);
+  if (state.o === state.d) { $('summary').innerHTML = '<p class="muted">Pick two different places.</p>'; $('start').disabled = true; return; }
+  const J = buildJourney(state.o, state.d, state.choice); state.J = J;
+  for (const b of document.querySelectorAll('[data-choice]')) b.classList.toggle('on', b.dataset.choice === state.choice);
+  const tr = tripOf(state.o, state.d);
+  $('choiceRow').style.display = tr && tr.default ? 'flex' : 'none';
+  if (!J) { $('summary').innerHTML = STATIONS[state.d] ? '<p class="muted">The timing model finds no Gate within reach of this start, so there is no trip to a station from here. Try another start.</p>' : '<p class="muted">The timing model finds no chain for this pair: the two places are too close for a long-haul flight and have no ground link or shared airport in the model. Try another pair.</p>'; $('start').disabled = true; globe.clearRoute(); return; }
+  $('start').disabled = !ready;
+  const e = energyOf(J), y = J.J.y2026;
+  const sv = J.space && J.J.space, kindTag = J.space ? `<span class="tag gold">One spaceplane flight from ${sv.gate_name}, no change of aircraft: ${sv.straight_up ? 'straight up to the ring, as a station comes over' : `${fmtInt(sv.arc_km)} km of hypersonic cruise to the equator at about Mach 8, then the climb to the ring`} · Earth legs from the timing model · the flight up is this game's proposal</span>`
+    : J.J.kind === 'model' ? `<span class="tag">Timing-model pair ${J.J.trip.pair_id}</span>` : J.J.kind === 'reversed' ? `<span class="tag">Model pair ${J.J.trip.pair_id}, reversed</span>` : `<span class="tag warn">Auto-routed by the model's rules · launch corridors not checked</span>`;
+  const estTag = y && y.estimate ? '<span class="tag">2026 time is an estimate, fitted to the 12 sourced trips</span>' : '';
+  const alt = tr && tr.default ? (state.choice === 'fastest' ? `Hive default (energy rule): ${fmtHM(tr.default.min)} by ${MODE[tr.default.vehicle]?.short || tr.default.vehicle}` : `Fastest: ${fmtHM(tr.fastest.min)} by ${MODE[tr.fastest.vehicle]?.short || tr.fastest.vehicle}`) : '';
+  const y26 = y ? `<div class="cmp"><div><b>${y.estimate ? '≈ ' : ''}${fmtHM(y.min)}</b><span>2026 · ${y.vehicles} ${y.vehicles === 1 ? 'vehicle' : 'vehicles'} · ${y.security} security ${y.security === 1 ? 'check' : 'checks'}${y.opposite ? ' · (sourced the other way)' : ''}${y.estimate ? ' · estimate' : ''}</span></div><div><b class="cy">${(y.min / J.total).toFixed(1)}×</b><span>faster in 2075</span></div></div>`
+    : J.space ? `<div class="cmp"><div><b>—</b><span>2026: no public passenger service to an orbital station</span></div></div>` : '';
+  $('summary').innerHTML = `
+    <div class="total"><span class="big">${fmtHM(J.total)}</span><span class="lbl">door to door, 2075</span></div>
+    <div class="chips">${legChips(J.legs)}</div>
+    ${y26}
+    <div class="kv"><span>Energy per passenger</span><b>${fmtKwh(e.pax)}</b></div>
+    ${e.upper ? `<div class="kv sub"><span>upper bound (seat's share of a full flight)</span><b>${fmtKwh(e.upper)}</b></div>` : ''}
+    ${e.note ? `<div class="kv sub"><span>${e.note}</span></div>` : ''}
+    ${alt ? `<div class="kv sub"><span>${alt}</span></div>` : ''}
+    <div class="tags">${kindTag}${estTag}${(J.J.chain?.flags || []).map((f) => `<span class="tag warn">${f}</span>`).join('')}</div>`;
+  globe.setTime(new Date(J.startUTC)); globe.drawRoute(J.legs); globe.frameRoute(J.legs);
+}
+
+// ------------------------------------------------------------------ playback
+function startJourney() {
+  if (!state.J) return;
+  if (!ready) { pendingStart = startJourney; return; }
+  QUAL.settle = 1200; QUAL.slowT = 0;
+  state.mode = 'play'; state.playing = true; state.bi = 0; state.bt = 0; state.ended = false; state.lastBeat = -9;
+  document.body.classList.add('playing'); document.body.classList.remove('ended');
+  buildTimeline(); enterBeat(0);
+  document.body.classList.remove('clean', 'help'); inset = true; document.body.classList.add('hint'); clearTimeout(HUDS.hintT); HUDS.hintT = setTimeout(() => document.body.classList.remove('hint'), 9000);
+}
+function exitJourney() { document.body.classList.remove('clean', 'help', 'hint'); state.cruising = false; state.mode = 'plan'; state.playing = false; document.body.classList.remove('playing', 'ended'); activeScene = 'globe'; plan(); }
+const setSpeed = (s) => { state.speed = s; for (const x of document.querySelectorAll('[data-speed]')) x.classList.toggle('on', +x.dataset.speed === s); };
+const toggleClean = () => { inset = !document.body.classList.toggle('clean'); document.body.classList.remove('hint'); };
+const toggleHelp = (on) => document.body.classList.toggle('help', on);
+$('cleanBtn').onclick = toggleClean; $('showUi').onclick = toggleClean; $('helpBtn').onclick = () => toggleHelp(); $('helpClose').onclick = () => toggleHelp(false);
+$('exit').onclick = exitJourney; $('again').onclick = () => startJourney(); $('newtrip').onclick = exitJourney;
+$('play').onclick = () => { if (state.ended) { startJourney(); return; } state.playing = !state.playing; };
+$('prev').onclick = () => jump(Math.max(0, state.bi - (state.bt < 1.5 ? 1 : 0)));
+$('next').onclick = () => jump(Math.min(state.J.beats.length - 1, state.bi + 1));
+for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => setSpeed(+b.dataset.speed);
+function jump(i) { state.bi = i; state.bt = 0; state.ended = false; document.body.classList.remove('ended'); enterBeat(i); }
+let activeScene = 'globe';
+function enterBeat(i) {
+  const J = state.J, b = J.beats[i], follows = state.lastBeat === i - 1 && activeScene === b.scene && b.scene !== 'hub'; if (!follows) fadeIn(); activeScene = b.scene; state.lastBeat = i; state.hold = 0; state.cruising = false; HUDS.beat = -1;   // two Gate beats in a row are two aircraft: a cut
+  if (b.scene === 'globe') {
+    globe.drawRoute(J.legs);
+  } else if (b.scene === 'street') scenes.street.enter(b.leg, { ...b.info, continuing: b.info.continuing && follows, follows, originName: J.origin.name });
+  else if (b.scene === 'air') {
+    const hop = b.mode === 'DOOR' ? J.beats[i + 1] : b.mode === 'ARRIVE' ? J.beats[i - 1] : b;
+    if (!follows || scenes.air.leg !== hop.leg) scenes.air.enter(hop.leg, { flip: !!hop.info.flip, name: hop.info.flip ? J.dest.name : J.origin.name, arriving: !!hop.info.flip });
+  }
+  else if (b.scene === 'corridor') scenes.corridor.enter(b.leg, b.info);
+  else if (b.scene === 'hub') scenes.hub.enter(b.leg, b.info);
+  else if (b.scene === 'space') scenes.space.enter(b.leg, b.info);
+  updateTimeline();
+}
+function beatSecs(b) { return b.secs / state.speed; }
+// a short fade from black softens each change of scene
+function fadeIn() { TRACE.cut = true; const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = 'opacity .45s ease'; f.style.opacity = '0'; })); }
+
+// ------------------------------------------------------------------ timeline and HUD
+function buildTimeline() {
+  const J = state.J, tl = $('tl'); tl.innerHTML = '';
+  const W = J.beats.map((b) => Math.max(b.leg.min, 0)), tot = W.reduce((a, b) => a + b, 0) || 1;
+  J.beats.forEach((b, i) => {
+    const m = MODE[b.mode] || { color: '#e8eef5', short: 'Door' };
+    const el = document.createElement('button'); el.className = 'seg'; el.style.setProperty('--c', m.color);
+    el.style.flex = `${Math.max(W[i] / tot, .052)} 1 0`; el.title = `${b.leg.label} · ${fmtHM(b.leg.min)}`;
+    el.innerHTML = `<i></i><span class="ic">${icon(b.mode)}</span><span class="nm">${b.mode === 'ARRIVE' ? 'Door' : m.short}</span><span class="du">${b.leg.min > 0 ? fmtHM(b.leg.min) : ''}</span>`; if (b.mode === 'INSIDE') el.style.flex = '.06 1 0';
+    el.onclick = () => jump(i); tl.appendChild(el);
+  });
+  const J26 = J.J.y2026;
+  $('cmp26').style.display = J26 ? '' : 'none';
+  if (J26) {
+    const parts = J26.parts, order = ['access', 'preflight', 'flights', 'connections', 'arrival', 'transfer'];
+    const names = { access: 'getting to the airport', preflight: 'check-in, security, boarding', flights: 'in the air', connections: 'waiting for a connection', arrival: 'landing, immigration, bags', transfer: 'to the door' };
+    $('bar26').innerHTML = order.map((k) => `<i class="p26 ${k}" style="flex:${parts[k]} 1 0" title="${names[k]} · ${fmtHM(parts[k])}"></i>`).join('');
+    $('tot26').textContent = (J26.estimate ? '≈ ' : '') + fmtHM(J26.min); state.names26 = names; state.order26 = order;
+  }
+  $('tot75').textContent = fmtHM(J.total); $('totTop').textContent = fmtHM(J.total);
+  { let e = 0; for (const b of J.beats) { b.e0 = e; b.pax = ['SP1O', 'DOCK', 'INSIDE', 'ARRIVE'].includes(b.mode) ? 0 : (b.leg.pod_kwh || 0) / OCC + (b.leg.seat_kwh || 0); e += b.pax; } }
+  $('trip').textContent = `${J.origin.name} → ${J.dest.name}`;
+}
+function updateTimeline() {
+  const segs = $('tl').children; for (let i = 0; i < segs.length; i++) { segs[i].classList.toggle('on', i === state.bi); segs[i].classList.toggle('done', i < state.bi); }
+}
+function simMinutes() {
+  const J = state.J, b = J.beats[state.bi]; if (!b) return J.total;
+  return b.t0 + clamp(state.bt / beatSecs(b), 0, 1) * b.leg.min;
+}
+function localSolar(utcMs, lon) { const d = new Date(utcMs + lon / 15 * 3600e3); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; }
+function dayFactor(utcMs, lat, lon) { const s = sunDir(utcMs); return clamp((ll2v(lat, lon).dot(s) + .08) / .3, 0, 1); }
+const _sd = V3(); function sunDir(utcMs) { globe.setTime(new Date(utcMs)); return globe.sun.clone(); }
+
+const HUDS = { t: 0, beat: -1 };
+const setText = (el, s) => { if (el.textContent !== s) el.textContent = s; };
+const GAUGE = { v: -1, max: 0 };
+{ let s = ''; for (let i = 0; i <= 8; i++) { const a = Math.PI * (1 - i / 8), c = Math.cos(a), n = Math.sin(a), r0 = i % 2 ? 71 : 68; s += `<line x1="${(100 + c * r0).toFixed(1)}" y1="${(100 - n * r0).toFixed(1)}" x2="${(100 + c * 75).toFixed(1)}" y2="${(100 - n * 75).toFixed(1)}"/>`; } $('gTicks').innerHTML = s; }
+const fmtAlt = (m) => m >= 99500 ? [fmtInt(m / 1000), 'km'] : m >= 1000 ? [(m / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 }), 'km'] : [fmtInt(m), 'm'];
+function hud(dt) {
+  const J = state.J, b = J.beats[state.bi], l = b.leg, m = MODE[b.mode] || { name: 'Arrival', color: '#FFB347', short: 'Door' };
+  const p = clamp(state.bt / beatSecs(b), 0, 1), t = simMinutes();
+  setText($('clk'), fmtClock(t));
+  if (HUDS.seg !== $('tl').children[state.bi]) { if (HUDS.seg) HUDS.seg.style.setProperty('--p', '0'); HUDS.seg = $('tl').children[state.bi]; }
+  if (HUDS.seg) HUDS.seg.style.setProperty('--p', p.toFixed(2));
+  $('tripFill').style.width = `${(clamp(t / J.total, 0, 1) * 100).toFixed(1)}%`;
+  if (J.J.y2026) { $('mark26').style.left = `${(clamp(t / J.J.y2026.min, 0, 1) * 100).toFixed(1)}%`; $('mark75').style.left = `${(t / J.total * 100).toFixed(1)}%`; }
+  HUDS.t -= dt; if (HUDS.t > 0 && HUDS.beat === state.bi) return; HUDS.t = .1;
+  const newBeat = HUDS.beat !== state.bi; HUDS.beat = state.bi;
+  const comp = b.leg.min > 0 ? b.leg.min * 60 / beatSecs(b) : 0;
+  setText($('comp'), comp > 0 ? `time ×${fmtInt(comp)}` : 'real time');
+  const utc = J.startUTC + t * 60e3, left = Math.max(0, J.total - t);
+  setText($('eta'), left > .5 ? `arrives in ${fmtHM(left)}` : 'arrived');
+  const locHtml = `${J.origin.name.replace(' village, Hungary', '')} <b>${localSolar(utc, J.origin.lon)}</b>` + (J.dest.lat !== undefined ? ` · ${J.dest.name} <b>${localSolar(utc, J.dest.lon)}</b>` : '') + '<small>local solar time</small>';
+  if (HUDS.loc !== locHtml) { HUDS.loc = locHtml; $('loc').innerHTML = locHtml; }
+  // ---- the "now" card: what is happening, in plain words, and what comes next
+  const tel = telemetry(b, p);
+  if (newBeat) {
+    $('legcard').style.setProperty('--c', m.color); $('dock').style.setProperty('--c', m.color); $('lcIco').innerHTML = icon(b.mode);
+    setText($('lcMode'), b.mode === 'ARRIVE' ? 'Arrival · road mode' : m.name); setText($('lcStep'), `step ${state.bi + 1} of ${J.beats.length}`); setText($('lcLabel'), l.label);
+    const nb = J.beats[state.bi + 1]; HUDS.next = nb ? [`<span class="ico" style="--nc:${(MODE[nb.mode] || {}).color || '#93aac0'}">${icon(nb.mode)}</span><span>Next: <b>${nb.mode === 'ARRIVE' ? 'the last streets to the door' : (MODE[nb.mode] || {}).name || stepName(nb)}</b></span>`, b.t0 + l.min] : ['<span>This is <b>the last step</b> of the trip</span>', 0];
+  }
+  setText($('lcPhase'), tel.phase || l.label);
+  { const toNext = HUDS.next[1] - t, h = HUDS.next[0] + (HUDS.next[1] && toNext > .5 ? `<em>in ${fmtHM(toNext)}</em>` : ''); if (HUDS.nextH !== h) { HUDS.nextH = h; $('lcNext').innerHTML = h; } }
+  const orbital = ['SP1O', 'DOCK', 'INSIDE'].includes(b.mode);
+  const rows = [
+    ['Time for this step', b.mode === 'ARRIVE' || b.mode === 'INSIDE' ? 'included above' : fmtHM(l.min)],
+    l.km > 0 ? ['Distance', `${fmtInt(l.km)} km`] : null,
+    ['Energy, this step', orbital ? 'not in the timing model' : b.pax > 0 ? `${fmtKwh(b.pax)} per passenger` : '—'],
+  ].filter(Boolean);
+  const rowsHtml = rows.map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('');
+  if (HUDS.rows !== rowsHtml) { HUDS.rows = rowsHtml; $('lcRows').innerHTML = rowsHtml; }
+  const R = scenes.street.rules; if (b.scene === 'street') $('rules').innerHTML = `Hive traffic rules · <b>${R.violations.length}</b> ${R.violations.length === 1 ? 'violation' : 'violations'} · ${fmtInt(R.checks)} checks`;
+  $('rules').classList.toggle('bad', R.violations.length > 0); $('rules').style.display = b.scene === 'street' ? 'block' : 'none';
+  // ---- speed dial: the scale follows the mode, so the needle is always readable
+  const v = Math.max(0, tel.speed || 0), max = tel.max || 60;
+  setText($('gSpd'), fmtInt(v)); setText($('gSub'), tel.sub || ''); if (GAUGE.max !== max) { GAUGE.max = max; setText($('gMax'), `dial 0–${fmtInt(max)}`); }
+  const arc = Math.round(clamp(v / max, 0, 1) * 1000) / 10; if (arc !== GAUGE.v) { GAUGE.v = arc; $('gArc').setAttribute('stroke-dasharray', `${arc} 100`); }
+  // ---- height, with what it means here: the Hive's air layers, the flight's profile, or the ground you are on
+  const [an, au] = tel.altText || fmtAlt(Math.max(0, tel.alt || 0)); setText($('gAlt'), an); setText($('gAltU'), au); setText($('gAltSub'), tel.altSub || '');
+  const ctx = tel.ctx || 'gnd'; if (HUDS.ctx !== ctx) { HUDS.ctx = ctx; $('ladder').style.display = ctx === 'ladder' ? 'block' : 'none'; $('profile').style.display = ctx === 'profile' ? 'block' : 'none'; $('gnd').style.display = ctx === 'gnd' ? 'flex' : 'none'; }
+  if (ctx === 'ladder') $('ladPod').style.bottom = `${ladderY(tel.alt || 0)}%`;
+  else if (ctx === 'profile') drawProfile(l, flightS(p));
+  else { setText($('gndT'), tel.ground ? tel.ground[0] : ''); setText($('gndD'), tel.ground ? tel.ground[1] : ''); }
+  // ---- three tiles: this step, the whole trip, the energy
+  const prog = tel.prog ?? p;
+  if (l.km > 0) { setText($('tLeg'), `${fmtInt(Math.max(0, l.km * (1 - prog)))} km to go`); setText($('tLegSub'), `${fmtInt(l.km)} km in ${fmtHM(l.min)}`); }
+  else { setText($('tLeg'), l.min > 0 ? `${fmtHM(Math.max(0, l.min * (1 - p)))} to go` : b.mode === 'INSIDE' ? 'you are there' : scenes.street.self.phase === 'arrive' && scenes.street.self.pullT > 3.2 || b.scene === 'air' ? 'at the door' : 'almost there'); setText($('tLegSub'), l.min > 0 ? `${fmtHM(l.min)} in all` : (b.mode === 'INSIDE' ? 'inside the station' : 'the last metres')); }
+  $('tLegFill').style.width = `${(prog * 100).toFixed(1)}%`;
+  setText($('tEta'), left > .5 ? fmtHM(left) : 'arrived');
+  setText($('tEtaSub'), J.dest.lon !== undefined ? `${localSolar(J.startUTC + J.total * 60e3, J.dest.lon)} at ${J.dest.name}` : `at ${J.dest.name}, in orbit`);
+  setText($('tEn'), fmtKwh(b.e0 + b.pax * p)); setText($('tEnSub'), orbital ? 'Earth part only' : `this step ${b.pax > 0 ? fmtKwh(b.pax) : '—'}`);
+  // 2026 comparison
+  const y = J.J.y2026;
+  if (y) {
+    let acc = 0, where = '';
+    for (const k of state.order26) { if (t < acc + y.parts[k]) { where = state.names26[k]; break; } acc += y.parts[k]; }
+    setText($('where26'), t >= y.min ? 'a 2026 traveller would have arrived by now' : `a 2026 traveller would still be ${where}`);
+    const l26 = y.min - t; setText($('left26'), l26 > 0 ? `${fmtHM(l26)} still to go for them` : '');
+  }
+}
+function ladderY(a) { const pts = [0, 150, 300, 600, 1500, 3000, 4200]; for (let i = 0; i < pts.length - 1; i++) if (a <= pts[i + 1]) return (i + (a - pts[i]) / (pts[i + 1] - pts[i])) / (pts.length - 1) * 100; return 100; }
+function flightS(p) { return easeInOut(seg(p, .06, .94)); }
+// What the instruments show for the step being played: speed (km/h) with the dial's scale and a line under it,
+// height (m) with its context, the words for what is happening, and how far through the step we are.
+function telemetry(b, p) {
+  const l = b.leg;
+  if (b.scene === 'street') {
+    const s = scenes.street.telemetry(), S = scenes.street.self;
+    const phase = b.mode === 'DOOR' ? (S.phase === 'park' ? 'At the door · everyone gets in, bags in the cassette' : 'Pulling out of the kerb bay') : S.phase === 'arrive' ? (S.pullT > 3.2 ? 'At the door · you have arrived' : 'Pulling in at the destination door') : `Road mode · ${s.why}`;
+    return { speed: s.speed, max: 60, sub: s.speed < 1 ? 'standing' : 'city limit 50 km/h', phase, ground: ['Street level', 'on its wheels · every traffic rule followed'] };
+  }
+  if (b.scene === 'air') {
+    const s = scenes.air.telemetry();
+    if (s.alt === undefined) return { speed: s.speed, max: 60, sub: 'on the drive', phase: s.phase, ground: ['Garden level', 'the landing pad is at the end of the drive'] };
+    return { speed: s.speed, alt: s.alt, max: 300, sub: 'cruise 250 km/h', phase: s.phase, ctx: 'ladder', altSub: s.alt > 20 ? s.layer : 'on the pad' };
+  }
+  if (b.scene === 'corridor') {
+    const s = scenes.corridor.telemetry();
+    return { speed: s.speed, alt: s.maglev && s.speed > 45 ? 9 : 0, max: s.maglev ? 600 : 300, sub: s.maglev ? (s.lev > .5 ? 'on its own maglev' : 'on its wheels') : 'on its wheels', phase: s.phase, altSub: s.maglev ? 'road deck on pylons' : 'ground level',
+      ground: [s.lane, s.maglev ? (s.lev > .5 ? 'magnet skids carry the pod · wheels up' : 'wheels down · lift-off at about 50 km/h') : 'dual carriageway · 250 km/h'] };
+  }
+  if (b.scene === 'hub') {
+    const s = scenes.hub.telemetry(), ac = s.who === 'aircraft';
+    return { speed: s.speed, alt: s.alt, max: ac ? 500 : 60, sub: ac ? (s.speed > 0 ? 'the aircraft' : 'aircraft on the stand') : 'the pod on the apron', phase: s.phase, altSub: s.alt > 1 ? 'climbing out' : 'on the ground', ground: [b.info.hubName || 'Airport', 'hypersonic and spaceplane stands · no terminal hall'] };
+  }
+  if (b.scene === 'space') {
+    const sT = scenes.space.telemetry(), ph = sT.phase;
+    if (b.mode === 'DOCK') return { speed: 27400, alt: 500e3, max: 28000, sub: '7.6 km/s · orbital speed', phase: ph, altSub: 'the ring over the equator', ground: ['Closing at walking pace', 'the station and the spaceplane fly side by side'] };
+    return { speed: p < .3 ? 18 : 5, max: 60, sub: p < .3 ? 'the lift down the end wall' : 'on foot', phase: ph, altText: ['0.93', 'g'], altSub: 'spin gravity · 1 turn a minute', ground: [`Station time ${sT.clock} · ${sT.night ? 'night' : 'day'}`, sT.night ? 'the sky light on the spine is dimmed to moonlight' : 'sky light on the spine · the land is 830 m from the axis'] };
+  }
+  if (b.scene === 'globe') {
+    const s = flightS(p), alt = altitudeProfile(l)(s) * 1000, ramp = Math.min(smooth(s / .08), smooth((1 - s) / .08));
+    const ph = { HX5: 'Mach 5 at 26 km, over sea', QSA: 'Mach 1.7 at 17 km', SP1: 'Runway take-off · suborbital arc · profile illustrative', SP1O: sp1oCruiseShare(l) && s < sp1oCruiseShare(l) ? 'Hypersonic cruise to the equator · about Mach 8 at 32 km, turning on its wings' : sp1oCruiseShare(l) ? 'Over the equator · rocket climb to the ring of stations, 500 km' : 'Runway on the equator · straight up to the ring of stations, 500 km' }[b.mode];
+    let speed, sub, max;
+    if (b.mode === 'HX5') { speed = 5382 * ramp; max = 6000; sub = `Mach ${(speed / 1076).toFixed(1)}`; }
+    else if (b.mode === 'QSA') { speed = 1807 * ramp; max = 2400; sub = `Mach ${(speed / 1062).toFixed(1)}`; }
+    else if (b.mode === 'SP1') { const th = Math.min(Math.PI, (l.km || 8000) / 6371), q = Math.sin(th / 2); speed = Math.sqrt(62.5 * 2 * q / (1 + q)) * 3600 * ramp; max = 28000; sub = `${(speed / 3600).toFixed(1)} km/s`; }   // lowest-energy arc for the range (illustrative)
+    else { const c = sp1oCruiseShare(l); if (s < c) { speed = SP1O_CRUISE_KMH * smooth(s / Math.min(.3 * c, .06)); max = 28000; sub = `Mach ${(speed / 1088).toFixed(1)} · air-breathing`; } else { speed = lerp(c ? SP1O_CRUISE_KMH : 0, 27400, smooth(Math.min(1, (s - c) / (1 - c) * 1.15))); max = 28000; sub = `${(speed / 3600).toFixed(1)} km/s of 7.6 · rocket climb`; } }
+    return { speed, alt, max, sub, prog: s, ctx: 'profile', phase: state.cruising ? scenes.cruise.telemetry().phase || ph : ph, altSub: { HX5: 'cruise 26 km', QSA: 'cruise 17 km', SP1: 'space begins at 100 km', SP1O: 'the stations fly at 500 km' }[b.mode] };
+  }
+  return {};
+}
+function drawProfile(l, s) {
+  const f = altitudeProfile(l), W = 300, H = 92, top = { HX5: 30, QSA: 20, SP1: 240, SP1O: 520 }[l.mode];
+  let d = ''; for (let i = 0; i <= 60; i++) { const x = i / 60, y = f(x) / top; d += `${i ? 'L' : 'M'}${(x * W).toFixed(1)},${(H - 10 - y * (H - 22)).toFixed(1)}`; }
+  const cx = s * W, cy = H - 10 - f(s) / top * (H - 22);
+  const ref = l.mode === 'SP1' ? [[100, 'Kármán line 100 km']] : l.mode === 'SP1O' ? [[500, 'station 500 km'], [100, '100 km']] : [[l.mode === 'HX5' ? 26 : 17, l.mode === 'HX5' ? '26 km' : '17 km'], [3, 'pods never above 3 km']];
+  $('profSvg').innerHTML = `${ref.map(([a, t]) => { const y = H - 10 - a / top * (H - 22); return `<line x1="0" x2="${W}" y1="${y}" y2="${y}" class="ref"/><text x="${W - 4}" y="${y - 3}" text-anchor="end">${t}</text>`; }).join('')}
+    <path d="${d}" class="arc" style="stroke:${MODE[l.mode].color}"/><circle cx="${cx}" cy="${cy}" r="4.5" style="fill:${MODE[l.mode].color}"/>
+    <text x="4" y="${H - 1}">${l.km > 0 ? fmtInt(l.km) + ' km ground track' : 'climb to the station’s orbit'}${l.mode === 'SP1' ? ' · apogee illustrative' : ''}</text>`;
+}
+
+// ------------------------------------------------------------------ the globe during a journey
+const _v = V3(), _f = V3(), _u = V3();
+// Part of every flight is seen from alongside the aircraft itself, at its true height over the Earth.
+function cruiseBeat(b, p, dt, utc) {
+  const on = !!b.cruise && !!scenes.cruise && p >= b.cruise[0] && p < b.cruise[1];
+  const here = v2ll(_v);
+  if (on !== !!state.cruising) {
+    state.cruising = on; fadeIn(); activeScene = on ? 'cruise' : 'globe';
+    if (on) { const ahead = v2ll(_v.clone().normalize().add(_f.clone().multiplyScalar(.02))); scenes.cruise.enter(b.leg, { lat: here[0], lon: here[1], lat2: ahead[0], lon2: ahead[1] }); }
+  }
+  if (!on) return;
+  const f = altitudeProfile(b.leg), s = flightS(p), alt = f(s);
+  scenes.cruise.update(state.playing ? dt : 0, { alt, climb: clamp((f(Math.min(1, s + .03)) - f(Math.max(0, s - .03))) / (Math.max(alt, 12) * .5), -1, 1), day: dayFactor(utc, here[0], here[1]) });
+}
+function globeBeat(b, p, dt) {
+  const J = state.J, l = b.leg;
+  const P = globe.legPaths?.[J.legs.indexOf(l)] || globe.legPath(l); if (!P) return;
+  const s = flightS(p);
+  globe.setTime(new Date(J.startUTC + (b.t0 + p * l.min) * 60e3));
+  P(s, _v); P(Math.min(1, s + .004), _f); _f.sub(_v).normalize(); _u.copy(_v).normalize();
+  globe.vehicle.visible = true; globe.vehicle.position.copy(_v);
+  globe.vehicle.userData.glow.scale.setScalar(.03); globe.vehicle.userData.dart.visible = true;
+  globe.vehicle.userData.glow.material.color.set(MODE[b.mode].color);
+  globe.vehicle.up.copy(_u); globe.vehicle.lookAt(_v.clone().add(_f)); globe.vehicle.rotateX(Math.PI / 2); globe.vehicle.rotateZ(0);
+  // camera: wide on the whole arc, then a chase above the vehicle with the Earth's curve below, then wide again
+  const ends = [P(0), P(1)], mid = ends[0].clone().add(ends[1]).normalize(); const span = ends[0].angleTo(ends[1]);
+  const wide = mid.clone().multiplyScalar(1 + clamp(.8 + span * 1.1, 1.1, 3.2));
+  const right = V3().crossVectors(_f, _u).normalize();
+  const chase = _v.clone().add(_f.clone().multiplyScalar(-.42)).add(_u.clone().multiplyScalar(.36)).add(right.multiplyScalar(.12));
+  const look = _v.clone().add(_f.clone().multiplyScalar(.35));
+  const w = p < .14 ? 1 - smooth(seg(p, .02, .14)) : p > .86 ? smooth(seg(p, .86, .98)) : 0;
+  globe.setScript(chase.clone().lerp(wide, w), look.clone().lerp(V3(), w));
+}
+
+// ------------------------------------------------------------------ main loop
+let last = performance.now(), inset = true;
+function resize() { applyQuality(); }
+window.addEventListener('resize', resize); resize();
+const PERF = { n: 0, js: 0, gap: 0, max: 0 };
+function frame(now) {
+  const raw = now - last, t0 = performance.now();
+  const dt = clamp((now - last) / 1000, 0, .05); last = now;   // the first frame's timestamp can precede the script's clock
+  if (raw > 0 && raw < 1000) { PERF.n++; PERF.gap += raw; PERF.max = Math.max(PERF.max, raw); if (ready) autoQuality(raw); }
+  const w = window.innerWidth, h = window.innerHeight, aspect = w / h;
+  if (state.mode === 'play' && state.J) step(dt);
+  else { globe.cam.script = null; if (!dragging) globe.cam.tLon += dt * .6; }
+  render(dt, w, h, aspect);
+  PERF.js += performance.now() - t0;
+  requestAnimationFrame(frame);
+}
+// Checks that run while a journey plays (test hooks): the pod must never jump within a shot, and no pod may pass through another.
+const TRACE = { cut: true, last: new THREE.Vector3(), lastC: new THREE.Vector3(), v: 0, vc: 0, n: 0, jumps: [], touch: [], check: false, frames: 0 }, _tp = new THREE.Vector3();
+function trace(b, p, dt) {
+  const sc = scenes[b.scene], P = sc && sc.pod;
+  if (!P || !P.visible || !state.playing || dt <= 0) { TRACE.cut = true; return; }
+  P.getWorldPosition(_tp);
+  if (!TRACE.cut && TRACE.scene === b.scene) {
+    const d = _tp.distanceTo(TRACE.last), v = d / (dt * state.speed);
+    if (d > 4 && v > 3 * TRACE.v + 60 && TRACE.jumps.length < 40) TRACE.jumps.push(`${b.mode} (${b.scene}) p=${p.toFixed(3)}: the pod moved ${d.toFixed(1)} m in one frame`);
+    TRACE.v = Math.max(v, TRACE.v * .8); TRACE.frames++;
+    const dc = sc.camera.position.distanceTo(TRACE.lastC), vc = dc / (dt * state.speed);
+    if (++TRACE.n > 3 && dc > 6 && vc > 3 * Math.max(TRACE.vc, TRACE.v) + 90 && TRACE.jumps.length < 40) TRACE.jumps.push(`${b.mode} (${b.scene}) p=${p.toFixed(3)}: the camera moved ${dc.toFixed(1)} m in one frame`);
+    TRACE.vc = Math.max(vc, TRACE.vc * .8);
+  } else TRACE.v = TRACE.vc = TRACE.n = 0;
+  TRACE.cut = false; TRACE.scene = b.scene; TRACE.last.copy(_tp); TRACE.lastC.copy(sc.camera.position);
+  if (TRACE.check && sc.touching) for (const s of sc.touching()) if (TRACE.touch.length < 40) TRACE.touch.push(`${b.mode} (${b.scene}) p=${p.toFixed(3)}: ${s}`);
+}
+function step(dt) {
+  const J = state.J; let b = J.beats[state.bi];
+  if (state.playing && !state.ended) state.bt += dt;
+  if (b.until && state.playing) {
+    if (b.until() || state.hold > 60) state.bt = Math.max(state.bt, beatSecs(b));
+    else if (state.bt > beatSecs(b) * .97) { state.hold += dt * state.speed; state.bt = beatSecs(b) * .97; }
+  }
+  let p = clamp(state.bt / beatSecs(b), 0, 1);
+  if (state.bt >= beatSecs(b) && state.playing) {
+    if (state.bi < J.beats.length - 1) { state.bi++; state.bt = 0; enterBeat(state.bi); b = J.beats[state.bi]; p = 0; }
+    else if (!state.ended) { state.ended = true; state.playing = false; document.body.classList.add('ended'); showEnd(); }
+  }
+  const utc = J.startUTC + simMinutes() * 60e3;
+  const loc = b.leg.from || b.leg.to || (J.space ? globe.stationLatLon(J.d) : [J.origin.lat, J.origin.lon]);
+  const day = dayFactor(utc, loc[0], loc[1]);
+  const sim = state.playing ? dt * 3 * state.speed : 0;          // seconds of street traffic to simulate this frame
+  if (b.scene === 'street') { scenes.street.setDaylight(day); scenes.street.update(dt, p, sim); }
+  else if (b.scene === 'air') { scenes.air.setDaylight(day); scenes.air.update(state.playing ? dt : 0, b.mode === 'DOOR' ? 0 : 1 * (b.mode === 'ARRIVE' ? 1 : p), b.mode === 'DOOR' ? p : b.mode === 'ARRIVE' ? .999 - p * .6 : 1, b.mode === 'ARRIVE'); }
+  else if (b.scene === 'corridor') { scenes.corridor.setDaylight(day); scenes.corridor.update(state.playing ? dt : 0, p); }
+  else if (b.scene === 'hub') { scenes.hub.setDaylight(day); scenes.hub.update(state.playing ? dt : 0, p); }
+  else if (b.scene === 'space') { scenes.space.setStationTime(utc); scenes.space.update(state.playing ? dt : 0, p); }
+  else if (b.scene === 'globe') { globeBeat(b, p, dt); cruiseBeat(b, p, dt, utc); }
+  trace(b, p, dt);
+  if (b.scene !== 'globe') { globe.setTime(new Date(utc)); globe.vehicle.visible = true; globe.vehicle.userData.dart.visible = false; globe.vehicle.userData.glow.scale.setScalar(.06); globe.vehicle.userData.glow.material.color.set(MODE[b.mode]?.color || '#FFB347'); globe.vehicle.position.copy(ll2v(loc[0], loc[1], 1.01)); }
+  hud(dt);
+  $('play').classList.toggle('paused', !state.playing);
+}
+function render(dt, w, h, aspect) {
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
+  const playing = state.mode === 'play';
+  const b = playing ? state.J.beats[state.bi] : null;
+  const sc = playing ? (state.cruising ? 'cruise' : b.scene) : 'globe';
+  if (HUDS.noInset !== (sc === 'globe')) { HUDS.noInset = sc === 'globe'; document.body.classList.toggle('noinset', HUDS.noInset); }   // no small globe while the big one is on screen
+  if (sc === 'globe') {
+    globe.update(dt, aspect); draw(globe.scene, globe.camera); globe.updateLabels(w, h, true);
+  } else {
+    const S = scenes[sc]; S.camera.aspect = aspect; S.camera.updateProjectionMatrix(); draw(S.scene, S.camera); globe.updateLabels(w, h, false);
+    // mini globe inset with the traveller's position
+    if (inset && w >= 700) {
+      const sz = Math.round(Math.min(w, h) * (w < 700 ? .26 : .2)), x = w - sz - 22, y = w < 700 ? h - sz - 150 : 78;
+      if (HUDS.gsz !== sz) { HUDS.gsz = sz; document.documentElement.style.setProperty('--gsz', sz + 'px'); }
+      const loc = state.cruising ? v2ll(globe.vehicle.position) : b.leg.from || b.leg.to || globe.stationLatLon(state.J.d);
+      globe.cam.script = null; globe.cam.tLat = clamp(loc[0], -60, 60); globe.cam.tLon = loc[1]; globe.cam.tDist = 3.1;
+      globe.update(dt, 1);
+      // draw the small globe straight over the scene (no background, depth cleared) so it floats in its ring
+      renderer.setScissorTest(true); renderer.setScissor(x, h - y - sz, sz, sz); renderer.setViewport(x, h - y - sz, sz, sz);
+      const bg = globe.scene.background; globe.scene.background = null; globe.stars.visible = false;
+      renderer.autoClear = false; renderer.state.buffers.depth.setMask(true); renderer.clearDepth(); renderer.render(globe.scene, globe.camera); renderer.autoClear = true;
+      globe.scene.background = bg; globe.stars.visible = true; renderer.setScissorTest(false);
+      $('insetRing').style.cssText = `display:block;width:${sz}px;height:${sz}px;left:${x}px;top:${y}px`;
+    }
+  }
+  if (sc === 'globe' || w < 700) $('insetRing').style.display = 'none';
+}
+// globe interaction (planner)
+let dragging = false, lx = 0, ly = 0, pinch = 0;
+canvas.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => { if (!dragging) return; if (activeScene === 'globe' && state.mode === 'plan') globe.orbitDrag(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; });
+canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('wheel', (e) => { if (state.mode === 'plan') { e.preventDefault(); globe.zoom(Math.exp(e.deltaY * .001)); } }, { passive: false });
+canvas.addEventListener('touchmove', (e) => { if (e.touches.length === 2 && state.mode === 'plan') { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pinch) globe.zoom(pinch / d); pinch = d; } }, { passive: true });
+canvas.addEventListener('touchend', () => { pinch = 0; });
+window.addEventListener('keydown', (e) => {
+  if (state.mode !== 'play') { if (e.key === 'Enter') startJourney(); return; }
+  const k = e.key.toLowerCase();
+  if (e.key === ' ') { e.preventDefault(); $('play').click(); } else if (e.key === 'ArrowRight') $('next').click(); else if (e.key === 'ArrowLeft') $('prev').click();
+  else if (e.key === 'Escape') { if (document.body.classList.contains('help')) toggleHelp(false); else exitJourney(); }
+  else if (k === 'h') toggleClean(); else if (e.key === '?' || k === '/') toggleHelp(); else if (['1', '2', '4'].includes(e.key)) setSpeed(+e.key);
+});
+function showEnd() {
+  const J = state.J, y = J.J.y2026, e = energyOf(J);
+  $('endTitle').textContent = `Arrived · ${J.dest.name}`;
+  $('endBody').innerHTML = `<div class="total"><span class="big">${fmtHM(J.total)}</span><span class="lbl">door to door, ${J.origin.name} → ${J.dest.name}</span></div>
+    <div class="chips">${legChips(J.legs)}</div>
+    ${y ? `<div class="cmp"><div><b>${fmtHM(y.min)}</b><span>the same trip in 2026 (${y.estimate ? 'estimate: ' : ''}${y.route})</span></div><div><b class="cy">${(y.min / J.total).toFixed(1)}×</b><span>faster</span></div></div>` : J.space ? `<div class="cmp"><div><b>${fmtHM(J.total)}</b><span>from the door at home to ${J.dest.name}, in orbit. In 2026 there is no public passenger service to an orbital station.</span></div></div>` : ''}
+    <div class="kv"><span>Energy per passenger</span><b>${fmtKwh(e.pax)}</b></div>
+    <div class="kv"><span>Traffic rules on the road legs</span><b>${scenes.street.rules.violations.length} violations</b></div>`;
+}
+
+// ------------------------------------------------------------------ test hooks (used by the headless test; no effect otherwise)
+window.d2d = {
+  data: DATA,
+  journey: (o, d, c) => { const J = buildJourney(o, d, c); return J && { total: J.total, legs: J.legs.map((l) => ({ mode: l.mode, min: l.min })), beats: J.beats.length }; },
+  ready: () => ready, exit: () => exitJourney(), buildTimes: () => buildTimes,
+  quality: (q) => { if (q) { QUAL.mode = q; QUAL.scale = 1; QUAL.shadows = true; QUAL.glow = QUAL.glowWanted; applyQuality(); } return { mode: QUAL.mode, scale: +QUAL.scale.toFixed(2), shadows: QUAL.shadows, pixelRatio: +renderer.getPixelRatio().toFixed(2) }; },
+  start: (o, d, c = 'fastest') => { state.o = o; state.d = d; state.choice = c; plan(); startJourney(); },
+  plan: (o, d, c = 'fastest') => { state.o = o; state.d = d; state.choice = c; plan(); },
+  jumpTo: (mode, p = .5, nth = 0) => { const J = state.J; const idx = J.beats.map((b, i) => [b, i]).filter(([b]) => b.mode === mode)[nth]?.[1]; if (idx === undefined) return false; jump(idx); state.bt = beatSecs(J.beats[idx]) * p; state.playing = false; return true; },
+  play: (v = true) => { state.playing = v; }, speed: (s) => { state.speed = s; },
+  state: () => ({ mode: state.mode, beat: state.bi, beats: state.J?.beats.length, ended: state.ended, sim: state.J ? simMinutes() : 0, total: state.J?.total, scene: activeScene, clock: $('clk').textContent, totalText: $('tot75').textContent }),
+  rules: () => ({ violations: scenes.street.rules.violations.slice(), checks: scenes.street.rules.checks }),
+  ruleTest: (s) => scenes.street.runRuleTest(s),
+  inset: (v) => { inset = v; },
+  trace: (reset, check) => { const r = { jumps: TRACE.jumps.slice(), touch: TRACE.touch.slice(), frames: TRACE.frames }; if (reset) { TRACE.jumps.length = 0; TRACE.touch.length = 0; TRACE.frames = 0; } if (check !== undefined) TRACE.check = !!check; return r; },
+  overlaps: (scene, p) => scenes[scene].overlaps(p),
+  _scenes: scenes, _globe: globe,
+  perf: (reset) => { const r = { frames: PERF.n, fps: PERF.n ? +(1000 * PERF.n / PERF.gap).toFixed(1) : 0, jsMs: PERF.n ? +(PERF.js / PERF.n).toFixed(2) : 0, worstMs: +PERF.max.toFixed(1), pixelRatio: +renderer.getPixelRatio().toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, buffer: [renderer.domElement.width, renderer.domElement.height] }; if (reset) { PERF.n = 0; PERF.js = 0; PERF.gap = 0; PERF.max = 0; } return r; },
+};
+for (const b of document.querySelectorAll('[data-q]')) b.onclick = () => window.d2d.quality(b.dataset.q);
+for (const b of document.querySelectorAll('[data-glow]')) b.onclick = () => { QUAL.glowWanted = QUAL.glow = b.dataset.glow === '1'; if (QUAL.glow && QUAL.mode === 'low') QUAL.mode = 'auto'; applyQuality(); };
+plan();
+requestAnimationFrame(frame);
+buildScenes();
+if (Q.get('play')) { const [o, d] = Q.get('play').split('-'); window.d2d.start(o, d, Q.get('choice') || 'fastest'); }

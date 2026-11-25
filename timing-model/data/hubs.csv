@@ -1,0 +1,57 @@
+id,name,kind,lat,lon,terminal_lat,terminal_lon,coastal,equatorial,sea_platform,air_hop_access,guideway,exists_2026,open_arc,serves,tag,note
+north_sea,North Sea Gate,gate,52.1,2.2,,,y,n,y,n,y,n,north to east,"London, Paris, Amsterdam",[S],Sea platform about 40 km off Suffolk; guideway runs out to it
+biscay,Biscay Gate,gate,44.4,-1.3,,,y,n,n,n,y,y,west,"Western Europe, westbound",[S],Biscarrosse test range exists today
+cadiz,Cádiz Gate,gate,37.1,-6.7,,,y,n,n,n,y,y,south-west,"Madrid, Lisbon",[S],El Arenosillo; beside a national park (needs its own environmental case)
+adriatic,Adriatic Gate,gate,44.6,13.65,44.87,13.85,y,n,y,n,y,n,south-east; eastbound crosses land after about 100 km,Central Europe,[S],Sea platform 25 km off Istria; guideway terminal at Pula (the 25 km spur is inside the 45 min)
+pontus,Pontus Gate,gate,44.1,29.0,,,y,n,y,n,y,n,"east, 1,000 km of Black Sea",Eastern Europe; cautious eastbound choice,[S],Sea platform off Constanța
+wallops,Wallops Gate,gate,37.9,-75.5,,,y,n,n,n,y,y,north-east to south-east,"New York, Washington",[S],
+canaveral,Canaveral Gate,gate,28.5,-80.6,,,y,n,n,n,y,y,north-east to south-east,US South-East,[S],
+vandenberg,Vandenberg Gate,gate,34.7,-120.6,,,y,n,n,n,y,y,south to west,"Los Angeles, San Francisco",[S],
+cascadia,Cascadia Gate,gate,47.0,-124.1,,,y,n,n,n,y,n,west,"Vancouver, Seattle",[S],Grays Harbor coast
+kodiak,Kodiak Gate,gate,57.4,-152.3,,,y,n,n,n,n,y,south,"Alaska, polar relief",[S],Island: no guideway
+oahu,Oahu Sea Gate,gate,20.9,-157.9,,,y,n,y,y,n,n,all round,Hawaii,[S],Floating platform 45 km south of Honolulu; reached only by pod air hop
+kourou,Kourou Gate,gate,5.24,-52.77,,,y,y,n,n,y,y,north to east,Orbit; northern South America,[S],Equatorial
+alcantara,Alcântara Gate,gate,-2.37,-44.4,,,y,y,n,n,y,y,north to east,Orbit; Brazil,[S],Equatorial
+plata,Plata Gate,gate,-35.5,-57.3,,,y,n,n,n,y,y,east,"Buenos Aires, Montevideo",[S],Punta Indio
+pacific_chile,Pacific Gate Chile,gate,-33.9,-71.8,,,y,n,n,n,y,n,west,Santiago,[S],Coast near Topocalma
+ica,Ica Desert Gate,gate,-14.2,-76.2,,,y,n,n,n,y,n,south to west,Lima,[S],Desert coast south of Lima
+malindi,Malindi Gate,gate,-3.0,40.2,,,y,y,n,n,y,y,east to south,Orbit; East Africa,[S],Equatorial; coastal and sea platform
+overberg,Overberg Gate,gate,-34.6,20.3,,,y,n,n,n,y,y,east through south to west,Cape Town,[S],
+konkan,Konkan Sea Gate,gate,18.6,72.5,,,y,n,y,n,n,n,west,Mumbai,[S],Sea platform 40 km off the coast south of Mumbai; linked ashore by a grid-trunk causeway (no guideway) as in the plan's chain
+sriharikota,Sriharikota Gate,gate,13.7,80.2,,,y,n,n,n,y,y,east to south,"Chennai, Bengaluru",[S],
+riau,Riau Gate,gate,1.0,104.8,,,y,y,n,n,n,n,east,Orbit; Singapore,[S],Equatorial; east coast of Bintan; island so grid trunk only (Batam and Singapore sea links)
+java_south,Java South Gate,gate,-7.7,107.7,,,y,n,n,n,y,y,south,Jakarta,[S],Pameungpeuk
+haiyang,Haiyang Gate,gate,36.7,121.2,,,y,n,n,n,y,y,east to south,"Beijing, Shanghai",[S],
+wenchang,Wenchang Gate,gate,19.6,111.0,,,y,n,n,n,y,y,east to south,South China,[S],
+kii,Kii Gate,gate,33.5,135.8,,,y,n,n,n,y,y,east to south,"Tokyo, Osaka",[S],Kushimoto
+tasman,Tasman Gate,gate,-35.1,150.8,,,y,n,n,n,y,y,east,"Sydney, Canberra",[S],Beecroft Peninsula
+lancelin,Lancelin Gate,gate,-31.0,115.3,,,y,n,n,n,y,y,west,Perth,[S],
+mahia,Māhia Gate,gate,-39.3,177.9,,,y,n,n,n,y,y,east,"Auckland, Wellington",[S],
+hx_london,London (Thames estuary),hx_hub,51.47,0.65,,,y,n,n,n,y,n,,London,[S],Hypersonic hub; approximate position
+hx_lisbon,Lisbon,hx_hub,38.77,-9.13,,,y,n,n,n,y,n,,Lisbon,[S],
+hx_trieste,Trieste–Venice,hx_hub,45.65,13.78,,,y,n,n,n,y,n,,Central Europe,[S],Position taken as Trieste (the plan's 310 km guideway leg from Zalaegerszeg)
+hx_keflavik,Keflavík,hx_hub,63.985,-22.605,,,y,n,n,n,n,n,,Iceland; polar relay,[S],Keflavík airport [F]; no guideway in Iceland
+hx_newyork,New York,hx_hub,40.64,-73.78,,,y,n,n,n,y,n,,New York,[S],
+hx_miami,Miami,hx_hub,25.79,-80.29,,,y,n,n,n,y,n,,Miami,[S],
+hx_losangeles,Los Angeles,hx_hub,33.94,-118.41,,,y,n,n,n,y,n,,Los Angeles,[S],
+hx_vancouver,Vancouver,hx_hub,49.19,-123.18,,,y,n,n,n,y,n,,Vancouver,[S],
+hx_anchorage,Anchorage,hx_hub,61.174,-149.996,,,y,n,n,n,n,n,,Alaska; polar relay,[S],Anchorage airport [F]
+hx_honolulu,Honolulu,hx_hub,21.32,-157.92,,,y,n,n,n,n,n,,Hawaii,[S],Honolulu airport [F]
+hx_lima,Lima,hx_hub,-12.02,-77.11,,,y,n,n,n,y,n,,Lima,[S],
+hx_santiago,Santiago–Valparaíso,hx_hub,-33.05,-71.62,,,y,n,n,n,y,n,,Santiago,[S],
+hx_buenosaires,Buenos Aires,hx_hub,-34.82,-58.54,,,y,n,n,n,y,n,,Buenos Aires,[S],
+hx_santos,São Paulo–Santos,hx_hub,-23.96,-46.33,,,y,n,n,n,y,n,,São Paulo,[S],
+hx_ushuaia,Ushuaia,hx_hub,-54.843,-68.296,,,y,n,n,n,n,n,,Tierra del Fuego; polar relay,[S],Ushuaia airport [F]; a few flights a week
+hx_capetown,Cape Town,hx_hub,-33.97,18.6,,,y,n,n,n,y,n,,Cape Town,[S],
+hx_mombasa,Mombasa,hx_hub,-4.03,39.59,,,y,n,n,n,y,n,,East Africa,[S],
+hx_dubai,Dubai,hx_hub,25.25,55.36,,,y,n,n,n,y,n,,Gulf,[S],
+hx_mumbai,Mumbai,hx_hub,19.09,72.87,,,y,n,n,n,y,n,,Mumbai,[S],
+hx_singapore,Singapore,hx_hub,1.364,103.99,,,y,y,n,n,n,n,,Singapore,[S],Changi [F]
+hx_jakarta,Jakarta,hx_hub,-6.13,106.66,,,y,n,n,n,y,n,,Jakarta,[S],
+hx_shanghai,Shanghai,hx_hub,31.14,121.81,,,y,n,n,n,y,n,,Shanghai,[S],
+hx_tianjin,Tianjin (for Beijing),hx_hub,39.12,117.35,,,y,n,n,n,y,n,,Beijing,[S],
+hx_tokyo,Tokyo,hx_hub,35.55,139.78,,,y,n,n,n,y,n,,Tokyo,[S],
+hx_sydney,Sydney,hx_hub,-33.95,151.18,,,y,n,n,n,y,n,,Sydney,[S],
+hx_perth,Perth,hx_hub,-31.94,115.97,,,y,n,n,n,y,n,,Perth,[S],
+hx_auckland,Auckland,hx_hub,-37.008,174.785,,,y,n,n,n,n,n,,Auckland,[S],Auckland airport [F]; reached by grid trunk
+port_zalaegerszeg,Zalaegerszeg high-speed road port,hs_port,46.8417,16.8417,,,n,n,n,n,y,n,,"Őrség villages (air hop in, own maglev out)",[P],Regional high-speed road port with a pad deck (tier 3)

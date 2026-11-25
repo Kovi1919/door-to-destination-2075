@@ -1,0 +1,257 @@
+{
+  "date": "2026-11-25T21:22:52.328Z",
+  "checks": [
+    {
+      "name": "12 model pairs: game times equal timing-model/output/results.csv (fastest and Hive default)",
+      "ok": true,
+      "detail": "largest difference 0.047 min (the CSV rounds to 0.1 min)"
+    },
+    {
+      "name": "all 2830 Earth trips between 55 places: leg sum equals the chain time the model gave",
+      "ok": true,
+      "detail": "0 mismatches; 140 pairs have no chain in the model"
+    },
+    {
+      "name": "any start, any destination: every place reaches at least 30 others; 2026 is sourced for the model pairs and an estimate elsewhere",
+      "ok": true,
+      "detail": {
+        "fewest": 37,
+        "sourced": 24,
+        "estimates": 2806
+      }
+    },
+    {
+      "name": "all 55 space trips: leg sum equals the exported total",
+      "ok": true
+    },
+    {
+      "name": "station trips: every one of the places has one, and each is ONE spaceplane flight with no change of aircraft",
+      "ok": true,
+      "detail": {
+        "places": 55,
+        "stationTrips": 55,
+        "withAConnection": []
+      }
+    },
+    {
+      "name": "headline times match the model's results file: Őrség → Singapore 3 h 14 (SP-1) and 5 h 11 (HX-5); London → Sydney 2 h 52",
+      "ok": true,
+      "detail": {
+        "orseg_fastest": "3 h 14",
+        "orseg_default": "5 h 11",
+        "london_sydney": "2 h 52"
+      }
+    },
+    {
+      "name": "traffic rules: 1 h of simulated street traffic, 0 violations",
+      "ok": true,
+      "detail": {
+        "checks": 5537345,
+        "violations": 0,
+        "departures": 37,
+        "arrivals": 36,
+        "podMinAccel": -2.41,
+        "harshLimit": -3.2
+      }
+    },
+    {
+      "name": "plays end to end: orseg → singapore (fastest)",
+      "ok": true,
+      "detail": {
+        "clock": "03:13:51",
+        "total": "3 h 14",
+        "scenes": "air corridor hub globe cruise street",
+        "seconds": 20.666
+      }
+    },
+    {
+      "name": "plays end to end: london → sydney (fastest)",
+      "ok": true,
+      "detail": {
+        "clock": "02:51:59",
+        "total": "2 h 52",
+        "scenes": "street corridor hub globe cruise",
+        "seconds": 21.301
+      }
+    },
+    {
+      "name": "plays end to end: zermatt → ollantaytambo (fastest)",
+      "ok": true,
+      "detail": {
+        "clock": "04:17:22",
+        "total": "4 h 17",
+        "scenes": "air corridor hub globe cruise",
+        "seconds": 24.285
+      }
+    },
+    {
+      "name": "plays end to end: orseg → singapore (default)",
+      "ok": true,
+      "detail": {
+        "clock": "05:10:47",
+        "total": "5 h 11",
+        "scenes": "air corridor hub globe cruise street",
+        "seconds": 20.723
+      }
+    },
+    {
+      "name": "plays end to end: paris → tokyo (fastest)",
+      "ok": true,
+      "detail": {
+        "clock": "03:45:06",
+        "total": "3 h 45",
+        "scenes": "street corridor hub globe cruise",
+        "seconds": 21.782
+      }
+    },
+    {
+      "name": "plays end to end: new_york → daedalus (fastest)",
+      "ok": true,
+      "detail": {
+        "clock": "03:29:04",
+        "total": "3 h 29",
+        "scenes": "street corridor hub globe cruise space",
+        "seconds": 11.396
+      }
+    },
+    {
+      "name": "plays end to end: nairobi → apollo (fastest)",
+      "ok": true,
+      "detail": {
+        "clock": "03:53:21",
+        "total": "3 h 53",
+        "scenes": "street corridor hub globe cruise space",
+        "seconds": 15.764
+      }
+    },
+    {
+      "name": "no jumps: in every shot of the played journeys the pod and the camera move continuously",
+      "ok": true,
+      "detail": {
+        "frames": 11650,
+        "jumps": []
+      }
+    },
+    {
+      "name": "no pod passes through another pod, or through the aircraft, during the played journeys",
+      "ok": true,
+      "detail": {
+        "frames": 11650,
+        "overlaps": []
+      }
+    },
+    {
+      "name": "highway, grid trunk and Gate swept in 1,000 steps each: no two pods overlap, the pod keeps clear of the aircraft",
+      "ok": true,
+      "detail": {
+        "joiningOrLeaving": 14,
+        "podsOnTheHighway": 164,
+        "overlaps": []
+      }
+    },
+    {
+      "name": "interface: the speed dial shows a live speed in air, highway, trunk, hypersonic, spaceplane and orbit; height, step, arrival, energy and next step are filled",
+      "ok": true,
+      "detail": {
+        "readings": [
+          "A 250 km/h, 450 m",
+          "H 550 km/h, 9 m",
+          "T 250 km/h, 0 m",
+          "HX5 5382 km/h, 26 km",
+          "SP1 25912 km/h, 143 km",
+          "SP1O 27400 km/h, 500 km",
+          "DOCK 27400 km/h, 500 km"
+        ],
+        "wrong": []
+      }
+    },
+    {
+      "name": "pod: in air mode 4 arms are out with 8 open rotors of 3 blades and no duct rings; on the highway everything is stowed; no wheels show in the air or on the maglev",
+      "ok": true,
+      "detail": {
+        "armsOut": 4,
+        "rotors": 8,
+        "blades": 24,
+        "spanM": 2.98,
+        "ductRings": 0,
+        "stowedOnTheHighway": true,
+        "wheelsInAir": false,
+        "wheelsOnMaglev": false,
+        "stationNight": [
+          "02:04",
+          0
+        ],
+        "stationDay": [
+          "11:05",
+          1
+        ]
+      }
+    },
+    {
+      "name": "station: the sky light is full by day and dims to moonlight at night (station time is Universal Time)",
+      "ok": true,
+      "detail": {
+        "night": [
+          "02:04",
+          0
+        ],
+        "day": [
+          "11:05",
+          1
+        ]
+      }
+    },
+    {
+      "name": "traffic rules during the played journeys: 0 violations",
+      "ok": true,
+      "detail": {
+        "checks": 6244642,
+        "violations": []
+      }
+    },
+    {
+      "name": "frame rate: every scene holds 30 frames a second or more, with no stall over 0.25 s",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "no console errors or warnings (self-contained build)",
+      "ok": true,
+      "detail": {
+        "errors": [],
+        "warnings": []
+      }
+    },
+    {
+      "name": "no network requests (self-contained build, from disk)",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "phone layout (390 × 844): no horizontal overflow, no errors",
+      "ok": true,
+      "detail": {
+        "errors": []
+      }
+    },
+    {
+      "name": "index.html: three.js from the pinned CDN (SRI), no other requests, no errors",
+      "ok": true,
+      "detail": {
+        "requests": [
+          "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"
+        ],
+        "errors": []
+      }
+    }
+  ],
+  "pass": true,
+  "ruleTest": {
+    "simSeconds": 3600,
+    "checks": 5537345,
+    "violations": [],
+    "arrivals": 36,
+    "departures": 37,
+    "podMinAcc": -2.41
+  }
+}

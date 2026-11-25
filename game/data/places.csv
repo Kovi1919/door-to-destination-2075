@@ -1,0 +1,40 @@
+id,name,kind,lat,lon,guideway,rural,region,major,note
+paris,Paris,place,48.8566,2.3522,y,n,Europe,y,
+berlin,Berlin,place,52.52,13.405,y,n,Europe,n,
+rome,Rome,place,41.9028,12.4964,y,n,Europe,n,
+istanbul,Istanbul,place,41.0082,28.9784,y,n,Europe,y,
+zermatt,"Zermatt (Alpine village, Switzerland)",place,46.0207,7.7491,n,y,Europe,n,Rural: air hop to the Visp port
+johannesburg,Johannesburg,place,-26.2041,28.0473,y,n,Africa,y,
+dar_es_salaam,Dar es Salaam,place,-6.7924,39.2083,y,n,Africa,n,
+kigali,Kigali,place,-1.9441,30.0619,y,n,Africa,n,
+loiyangalani,"Loiyangalani (Lake Turkana, Kenya)",place,2.7565,36.7213,n,y,Africa,n,"Rural and remote: air hop to the South Horr port, 76 km. The plan's worked journey 5c used Marsabit, 149 km away, which is beyond the 130 km air range of the roof-rotor pod"
+delhi,Delhi,place,28.6139,77.209,y,n,Asia,y,
+bengaluru,Bengaluru,place,12.9716,77.5946,y,n,Asia,n,
+hampi,"Hampi (village, Karnataka, India)",place,15.335,76.46,n,y,Asia,n,Rural: air hop to the Hosapete port
+hong_kong,Hong Kong,place,22.3193,114.1694,y,n,Asia,y,
+shanghai,Shanghai,place,31.2304,121.4737,y,n,Asia,y,
+hanoi,Hanoi,place,21.0278,105.8342,y,n,Asia,n,
+dubai,Dubai,place,25.2048,55.2708,y,n,Asia,y,
+ulaanbaatar,Ulaanbaatar,place,47.8864,106.9057,y,n,Asia,n,Remote: 1 170 km from the Tianjin hub
+shirakawa,"Shirakawa-go (mountain village, Japan)",place,36.2578,136.9063,n,y,Asia,n,Rural: air hop to the Takayama port
+chicago,Chicago,place,41.8781,-87.6298,y,n,North America,y,
+toronto,Toronto,place,43.6532,-79.3832,y,n,North America,n,
+san_francisco,San Francisco,place,37.7749,-122.4194,y,n,North America,y,
+seattle,Seattle,place,47.6062,-122.3321,y,n,North America,n,
+miami,Miami,place,25.7617,-80.1918,y,n,North America,n,
+monument_valley,"Monument Valley (Navajo Nation, USA)",place,36.998,-110.0985,n,y,North America,n,Rural and remote: air hop to the Kayenta port
+sao_paulo,São Paulo,place,-23.5505,-46.6333,y,n,South America,y,
+rio,Rio de Janeiro,place,-22.9068,-43.1729,y,n,South America,n,
+belem,Belém,place,-1.4558,-48.4902,y,n,South America,n,
+ollantaytambo,"Ollantaytambo (Sacred Valley, Peru)",place,-13.2588,-72.2633,n,y,South America,n,Rural: air hop to the Cusco port
+melbourne,Melbourne,place,-37.8136,144.9631,y,n,Oceania,y,
+brisbane,Brisbane,place,-27.4698,153.0251,y,n,Oceania,n,
+silverton,"Silverton (outback New South Wales)",place,-31.8847,141.2234,n,y,Oceania,n,Rural and remote: air hop to the Broken Hill port
+port_visp,Visp high-speed road port,hs_port,46.2937,7.8815,y,n,Europe,n,[S] game data: a regional port as in the plan (ports every 50-150 km)
+port_marsabit,Marsabit high-speed road port,hs_port,2.3284,37.9899,y,n,Africa,n,[S] game data
+port_south_horr,South Horr high-speed road port,hs_port,2.1000,36.9200,y,n,Africa,n,"[S] game data: added on 25 Nov 2026 when the air range fell to 130 km"
+port_hosapete,Hosapete high-speed road port,hs_port,15.2689,76.3909,y,n,Asia,n,[S] game data
+port_takayama,Takayama high-speed road port,hs_port,36.146,137.2522,y,n,Asia,n,[S] game data
+port_kayenta,Kayenta high-speed road port,hs_port,36.7278,-110.2546,y,n,North America,n,[S] game data
+port_cusco,Cusco high-speed road port,hs_port,-13.532,-71.9675,y,n,South America,n,[S] game data
+port_broken_hill,Broken Hill high-speed road port,hs_port,-31.9539,141.4539,y,n,Oceania,n,[S] game data

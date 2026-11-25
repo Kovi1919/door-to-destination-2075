@@ -1,0 +1,17 @@
+pair_id,option,vehicle,from_hub,to_hub,routing,waypoints,route_factor,subsonic_km,extra_min,published_min,tag,note
+1,sp1_adriatic,SP1,adriatic,riau,gc,,,,0,194,[S],Adriatic launch heads east and crosses the Croatian coast after about 100 km at about 80 km altitude (plan accepts it)
+1,sp1_pontus,SP1,pontus,riau,gc,,,,0,277,[S],Cautious launch corridor: 1000 km of Black Sea to the east
+1,hx5_trieste,HX5,hx_trieste,hx_singapore,waypoints,40.0 19.0; 31.26 32.30; 12.6 43.4; 5.9 80.6,,900,0,311,[S],"Mach 5 only over sea, so round by the Adriatic, Suez, Red Sea and Indian Ocean (waypoints: Strait of Otranto, Port Said, Bab-el-Mandeb, south of Sri Lanka). 900 km subsonic (Suez and coasts) is the plan's estimate"
+2,sp1,SP1,north_sea,tasman,gc,,,,0,172,[S],
+3,sp1_long_way,SP1,wallops,lancelin,long_way,,,,0,196,[S],Short route leaves over land; flies the long way round over the ocean
+4,sp1_long_way,SP1,plata,kii,long_way,,,,0,211,[S],Short route leaves over land; flies the long way round over the ocean
+5,hx5_polar,HX5,hx_keflavik,hx_auckland,factor,,,0,0,292,[S],No Gate in Iceland; polar and Pacific hypersonic route. Small city: a few flights a week
+6,sp1,SP1,overberg,oahu,gc,,,,0,153,[S],Arrival on the Oahu floating platform then a 46 km pod air hop over the sea
+6,hx5_direct,HX5,hx_capetown,hx_honolulu,factor,,,0,0,316,[S],Alternative that needs no sea platform
+7,sp1,SP1,pacific_chile,haiyang,gc,,,,0,218,[S],
+8,sp1,SP1,ica,java_south,gc,,,,0,189,[S],
+9,sp1_corridor,SP1,malindi,cascadia,gc,,,,5,221,[S],Short route leaves north over land from an east-facing coast: +5 min for an approved corridor or a turn after lift-off (flag)
+10,hx5_pacific,HX5,hx_ushuaia,hx_anchorage,factor,,,0,0,265,[S],All-Pacific hypersonic route. Small cities: a few flights a week
+11,sp1,SP1,cadiz,mahia,gc,,,,0,235,[S],
+12,sp1_corridor,SP1,vandenberg,konkan,gc,,,,5,175,[S],Short route leaves over land: +5 min for an approved corridor (flag)
+12,sp1_long_way,SP1,vandenberg,konkan,long_way,,,,0,190,[S],"Long way round, over 25,000 km: needs near-orbital speed and roughly twice the energy per seat"
