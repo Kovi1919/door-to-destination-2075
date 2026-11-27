@@ -63,9 +63,9 @@ test('roof rotors deploy step by step, in slow motion, and loop in the rotor dem
   await expect(page.locator('.duct-stage')).not.toContainText('Stowed');
 });
 
-test('Őrség chain: air hop, then its own built-in maglev merges into a virtual platoon', async ({ page }) => {
+test('Csorvás chain: air hop, then its own built-in maglev merges into the full-speed lane at the 2 s headway', async ({ page }) => {
   await ready(page);
-  await page.getByLabel('Route preset').selectOption('orseg');
+  await page.getByLabel('Route preset').selectOption('csorvas');
   await jumpTo(page, 'GUIDEWAY_ENTRY', 4);
   await expect(page.locator('.hud-mode code')).toHaveText('GUIDEWAY_ENTRY');
   await page.getByRole('button', { name: 'Side cutaway' }).click();
@@ -75,14 +75,14 @@ test('Őrség chain: air hop, then its own built-in maglev merges into a virtual
   await jumpTo(page, 'MERGE', 3);
   await expect(page.locator('.hud-mode code')).toHaveText('MERGE');
   await page.waitForTimeout(600);
-  await page.screenshot({ path: 'e2e/screenshots/04-merge-into-platoon.png' });
+  await page.screenshot({ path: 'e2e/screenshots/04-merge-into-full-speed-lane.png' });
   await jumpTo(page, 'MAGLEV_CRUISE', 60);
   await expect(page.locator('.hud-mode code')).toHaveText('MAGLEV_CRUISE');
   const outcome = await page.evaluate(() => (window as unknown as { __twin: Twin }).__twin.result.outcome);
   expect(outcome).toBe('Arrived');
 });
 
-test('multi-lane highway trip: speed-up lane, merge, full-speed lane in a platoon, exit lane', async ({ page }) => {
+test('multi-lane highway trip: speed-up lane, merge, full-speed lane at the 2 s headway, exit lane', async ({ page }) => {
   await ready(page);
   await page.getByLabel('Route preset').selectOption('intercity');
   await jumpTo(page, 'ROAD_DRIVE', 30);
@@ -94,9 +94,9 @@ test('multi-lane highway trip: speed-up lane, merge, full-speed lane in a platoo
   await expect(page.locator('.hud-foot')).toContainText('speed-up lane');
   await jumpTo(page, 'MAGLEV_CRUISE', 60);
   await expect(page.locator('.hud-mode code')).toHaveText('MAGLEV_CRUISE');
-  await expect(page.locator('.hud-foot')).toContainText('platoon of 12');
+  await expect(page.locator('.hud-foot')).toContainText('2 s headway, 333 m');
   await page.waitForTimeout(600);
-  await page.screenshot({ path: 'e2e/screenshots/06-platoon-full-speed-lane.png' });
+  await page.screenshot({ path: 'e2e/screenshots/06-full-speed-lane-headway.png' });
   await jumpTo(page, 'EXIT', 3);
   await expect(page.locator('.hud-mode code')).toHaveText('EXIT');
   await expect(page.locator('.timeline-strip')).toBeVisible();

@@ -1,11 +1,11 @@
-// HOME AND AIR MODE. The trip starts at the door of a village house: the pod waits on the drive, then rolls in road
+// THE DOOR AND AIR MODE. The trip starts at the door of a house in a small town: the pod waits on the drive, then rolls in road
 // mode to the garden pad (a clear 30 m circle). Four arms rise from the roof rails with eight small open rotors, the Hive clears the take-off, and the pod
 // lifts straight up to 150 m, moves into the Hive's air layers (local 300-600 m for hops under 50 km, regional
 // 600-1,500 m for 50-250 km), cruises at 250 km/h and comes straight down on the pad of a high-speed road port, beside
 // the on-ramp it will drive up next. Heights are true; the cruise distance is compressed on screen.
 import * as THREE from 'three';
-import { V3, std, basic, box, mesh, clamp, lerp, smooth, seg, mulberry32, makeCanvas, canvasTex, textSprite, KMH, addClouds, addPeople, makeWalkers, asset, leafMat, addRobots, holo } from './util.js';
-import { makePod } from './pod.js';
+import { V3, std, basic, box, mesh, clamp, lerp, smooth, seg, mulberry32, makeCanvas, canvasTex, textSprite, KMH, addClouds, addPeople, makeWalkers, asset, leafMat, addRobots, holo, spring } from './util.js';
+import { makePod, podMaterials } from './pod.js';
 import { makeSky, Fleet, HWY, highwayStub, touchingPods } from './scenery.js';
 
 export const LAYERS = [
@@ -94,6 +94,13 @@ export class AirScene {
     this.fleet = new Fleet(env, 24, { seed: 31, air: true }); S.add(this.fleet.group);
     this.traffic = []; for (let i = 0; i < 24; i++) { const dir = i % 4 < 2 ? 1 : -1; this.traffic.push({ x: r() * (RUN + 6000) - 3000, y: (i % 2 ? 450 : 1000 + (i % 4) * 100) + (dir > 0 ? 0 : 50), z: (i % 2 ? 1 : -1) * (i < 8 ? 60 + i * 26 : 300 + ((i * 17) % 24) * 30), dir, v: KMH(230 + r() * 20) }); }
     this.pod = makePod({ model: 'five', env, detail: 'high', shadow: true }); S.add(this.pod);
+    { // rotor downwash: a ring of stirred-up dust and air spreads on the ground under the pod while the rotors turn near it
+      const tex = canvasTex(makeCanvas(256, 256, (x) => {
+        const g = x.createRadialGradient(128, 128, 26, 128, 128, 128); g.addColorStop(0, 'rgba(232,238,242,0)'); g.addColorStop(.42, 'rgba(226,233,239,.5)'); g.addColorStop(.7, 'rgba(212,221,229,.22)'); g.addColorStop(1, 'rgba(200,210,220,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+        x.strokeStyle = 'rgba(255,255,255,.16)'; x.lineWidth = 3; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; x.beginPath(); x.moveTo(128 + Math.cos(a) * 58, 128 + Math.sin(a) * 58); x.lineTo(128 + Math.cos(a + .28) * 122, 128 + Math.sin(a + .28) * 122); x.stroke(); }
+      }));
+      this.wash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })); this.wash.rotation.x = -Math.PI / 2; this.wash.renderOrder = 3; this.wash.visible = false; S.add(this.wash);
+    }
     // layer boundaries, labelled right beside the pod's path so they read at pod scale
     this.bounds = [[150, 'Top of the lift column · 150 m', 'quiet gap above: kept empty over homes'], [300, 'Local layer starts · 300 m', 'hops under 50 km'], [600, 'Regional layer starts · 600 m', 'flights of 50–250 km'], [1500, 'Priority layer starts · 1,500 m', 'medical and rescue only']].map(([y, a, b]) => {
       const sp = textSprite([a, b], { size: 1.5, accent: '#38d6ff', w: 760 }); sp.position.set(0, y + 1.2, -6); S.add(sp);
@@ -101,6 +108,184 @@ export class AirScene {
       return { y, sp, ring };
     });
     this.path = new THREE.CatmullRomCurve3(DRIVE.map(([x, z]) => V3(x, 0, z)), false, 'centripetal');
+    this._emergency(env);
+  }
+  // ---- emergencies: the patient, the implant's alarm, an AED drone, a stretcher, and a hospital at the far pad
+  _emergency(env) {
+    const S = this.scene, E = this.E = { g: new THREE.Group() }; S.add(E.g); E.g.visible = false;
+    const fig = (col, scale = 1) => {                                                     // a person whose origin is at the feet
+      const g = new THREE.Group(), b = new THREE.Mesh(asset('person0'), new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true, color: col })), h = new THREE.Mesh(asset('head'), new THREE.MeshStandardMaterial({ color: 0xe6c3a0, roughness: .7 }));
+      b.position.y = .85; h.position.y = 1.68; g.add(b, h); g.scale.setScalar(scale); b.castShadow = true; g.userData.b = b; g.userData.d = 0; return g;
+    };
+    E.poses = ['walkA', 'person0', 'walkB', 'person0'].map((k) => asset(k));
+    E.patient = fig(0x8c5a8c); E.g.add(E.patient); E.patientAt = V3(-33.5, 0, -1.4);   // on the lawn, south of the drive
+    // the implant's alarm: a red pulse on the ground and a sign over the patient
+    E.pulse = mesh(new THREE.RingGeometry(.6, 1, 48), basic(0xff4d4d, { transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }), 0, .08, 0, E.g); E.pulse.rotation.x = -Math.PI / 2;
+    E.pulse2 = mesh(new THREE.RingGeometry(.6, 1, 48), basic(0xff4d4d, { transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide }), 0, .08, 0, E.g); E.pulse2.rotation.x = -Math.PI / 2;
+    // an AED drone: four small rotors, a white body with a green AED case under it
+    { const d = E.drone = new THREE.Group(); const dm = mesh(asset('aeddrone'), new THREE.MeshStandardMaterial({ roughness: .5, metalness: .1, vertexColors: true, envMap: env }), 0, 0, 0, d, true); dm.scale.setScalar(1.15);   // modelled in Blender
+      E.droneDiscs = []; for (const [x, z] of [[-.44, -.44], [.44, -.44], [-.44, .44], [.44, .44]]) { const disc = mesh(new THREE.CircleGeometry(.27, 20), basic(0xcfe2f2, { transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide }), x, .1, z, d); disc.rotation.x = -Math.PI / 2; E.droneDiscs.push(disc); }
+      d.visible = false; E.g.add(d); }
+    // a stretcher with a folding frame (the patient lies on it while it is carried)
+    { const s = E.stretcher = new THREE.Group(); mesh(asset('stretcher'), new THREE.MeshStandardMaterial({ roughness: .45, metalness: .25, vertexColors: true, envMap: env }), 0, 0, 0, s, true); s.visible = false; E.g.add(s); }   // modelled in Blender
+    // the responders on foot: the paramedic and helpers (first-aiders, family, the hospital team)
+    E.helpers = [fig(0x2a8f6a), fig(0x2a8f6a), fig(0xd9d2c4)]; for (const h of E.helpers) { h.visible = false; E.g.add(h); }
+    E.child = fig(0xd96a6a, .62); E.child.visible = false; E.g.add(E.child);
+    E.alert = null;
+    // the hospital beside the far pad: a white block with a red cross, an emergency canopy, and its own pad
+    { const H = E.hosp = new THREE.Group(); H.position.set(RUN, 0, 0); S.add(H); H.visible = false;
+      const wall = std(0xf1f3f5, .6, .1), glassM = std(0x5f8fb8, .1, .7, { envMap: env });
+      box(56, 20, 26, wall, 6, 10, -40, H, true, true); box(30, 8, 22, wall, -30, 4, -38, H, true, true);
+      for (let r = 0; r < 4; r++) box(52, 1.6, .2, glassM, 6, 3.4 + r * 4.4, -26.9, H);
+      box(.8, 7, .3, basic(0xff3b3b), 24, 15.5, -26.7, H); box(7, .8, .3, basic(0xff3b3b), 24, 15.5, -26.7, H);
+      box(14, .5, 8, wall, 0, 4.3, -23, H, true); for (const x of [-6.5, 6.5]) box(.3, 4.2, .3, std(0x9aa3ad, .3, .8), x, 2.1, -19.3, H);
+      box(14, .9, .2, basic(0xff4d4d), 0, 5.0, -19.05, H); box(5, 3.2, .2, std(0x9fd4f0, .05, .6, { envMap: env }), 0, 1.6, -26.95, H);
+      const hpTex = canvasTex(makeCanvas(512, 512, (x) => { x.fillStyle = '#5d6670'; x.beginPath(); x.arc(256, 256, 250, 0, 7); x.fill(); x.strokeStyle = '#f4f4ee'; x.lineWidth = 14; x.beginPath(); x.arc(256, 256, 228, 0, 7); x.stroke(); x.strokeStyle = '#ff4d4d'; x.lineWidth = 8; x.setLineDash([30, 20]); x.beginPath(); x.arc(256, 256, 200, 0, 7); x.stroke(); x.setLineDash([]); x.fillStyle = '#f4f4ee'; x.font = '700 150px Bahnschrift, Segoe UI, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('H', 256, 266); }));
+      const pd = mesh(new THREE.CircleGeometry(15, 64), std(0xffffff, .8, 0, { map: hpTex }), 0, .06, 0, H, false, true); pd.rotation.x = -Math.PI / 2;
+      box(2.2, .06, 19, std(0xcfc8b8, .9), 0, .04, -9.5, H, false, true);                      // the path from the pad to the doors
+      E.hospSign = null; E.ready = null; }
+    // the priority corridor: the Hive clears a lane from pad to pad at the cruise height; other pods hold outside it
+    { const C = E.corr = new THREE.Group(); C.visible = false; S.add(C);
+      const tube = mesh(new THREE.BoxGeometry(RUN + 40, 26, 30), basic(0xff4d4d, { transparent: true, opacity: .06, depthWrite: false, side: THREE.DoubleSide }), RUN / 2, 0, 0, C);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(RUN + 40, 26, 30)), new THREE.LineBasicMaterial({ color: 0xff6b6b, transparent: true, opacity: .55 })); edge.position.set(RUN / 2, 0, 0); C.add(edge);
+      const chev = new THREE.InstancedMesh(new THREE.PlaneGeometry(6, 1.2), basic(0xff6b6b, { transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide }), 80), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+      for (let i = 0; i < 40; i++) for (const sd of [-1, 1]) { q.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, sd * .7)); m4.compose(V3(i * (RUN / 40) + 20, -12.9, sd * 2.2), q, V3(1, 1, 1)); chev.setMatrixAt(i * 2 + (sd > 0 ? 1 : 0), m4); }
+      C.add(chev); E.chev = chev; }
+    this._cabin(env);
+  }
+  // ---- inside the pod on the way to hospital. The medical pod's seats give way to the ambulance module: a stretcher
+  // along the cabin, the paramedic on a jump seat, a monitor with the implant's readings, a drip or blood, and for a
+  // cardiac arrest a chest-compression machine. In the diverted passenger pod the mother holds her child on a seat.
+  _cabin(env) {
+    const E = this.E, body = this.pod.userData.body, M = podMaterials(env), C = E.cab = new THREE.Group(); body.add(C); C.visible = false;
+    E.seatMeshes = body.children.filter((o) => o.isMesh && (o.material === M.seat || o.material === M.seatDark)); E.glass = body.children.find((o) => o.isMesh && o.material === M.glass);
+    const white = std(0xeef1f4, .5, .1), blue = std(0x2f6fa8, .6, .1), steel = std(0x9aa3ad, .3, .8, { envMap: env }), dark = std(0x23282f, .5, .3), skin = std(0xe6c3a0, .7), green = std(0x2a8f6a, .7);
+    const med = E.medCab = new THREE.Group(); C.add(med);
+    box(.58, .07, 2.05, white, .36, .6, .05, med); box(.5, .07, 1.95, blue, .36, .67, .05, med); for (const z of [-.85, .95]) box(.5, .32, .05, steel, .36, .44, z, med);
+    // the patient on the stretcher (head forward), under a blanket
+    const pat = new THREE.Group(); pat.position.set(.36, .71, .95); pat.rotation.x = -Math.PI / 2; med.add(pat);
+    { const b = new THREE.Mesh(asset('person0'), new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true, color: 0x8c5a8c })), h = new THREE.Mesh(asset('head'), skin); b.position.y = .85; h.position.y = 1.68; pat.add(b, h); }
+    E.cabPatient = pat; box(.54, .1, 1.0, std(0x3f7f9f, .8), .36, .86, .45, med);
+    // the paramedic on a jump seat facing the patient, with two arms that work
+    const pm = E.para = new THREE.Group(); pm.position.set(-.38, .56, -.15); pm.rotation.y = Math.PI / 2; med.add(pm);
+    box(.4, .06, .4, dark, 0, -.18 + .36 * .8, -.02, pm);                                 // the jump seat
+    const sm = new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true, color: 0x2a8f6a }); sm.color.multiplyScalar(1.4);
+    const sb = mesh(asset('seated'), sm, 0, -.18, 0, pm); sb.scale.setScalar(.8); const hd = new THREE.Mesh(asset('head'), skin); hd.position.set(0, -.18 + 1.23 * .8, 0); hd.scale.setScalar(.8); pm.add(hd);
+    E.arms = []; E.bagV = box(.1, .1, .22, std(0x2f6fa8, .5, .2), .36, .82, -.98, med);   // the ventilation bag at the patient's head
+    // the monitor on the front bulkhead and the drip on its pole
+    E.monTex = null; E.monitor = new THREE.Mesh(new THREE.PlaneGeometry(.52, .26), new THREE.MeshBasicMaterial({ color: 0x0a0f14, toneMapped: false })); E.monitor.position.set(.05, 1.02, -1.28); med.add(E.monitor);
+    box(.56, .3, .03, dark, .05, 1.02, -1.3, med);
+    box(.02, .6, .02, steel, .72, .95, .3, med); E.bag = box(.12, .18, .04, std(0xdfeaf2, .2, .1, { transparent: true, opacity: .85 }), .72, 1.18, .3, med);
+    const tube = mesh(new THREE.CylinderGeometry(.006, .006, .5, 4), std(0xd8e6ee, .4), .62, .9, .12, med); tube.rotation.set(-.6, 0, .5);
+    // the chest-compression machine: a band over the chest with a piston (cardiac arrest only)
+    const cpr = E.cpr = new THREE.Group(); cpr.position.set(.36, 0, -.42); med.add(cpr);
+    for (const x of [-.3, .3]) box(.05, .42, .1, std(0xdfe4ea, .4, .3), x, .88, 0, cpr); box(.66, .07, .12, std(0xdfe4ea, .4, .3), 0, 1.09, 0, cpr);
+    E.piston = box(.12, .14, .12, std(0x2f6fa8, .5, .3), 0, 1.0, 0, cpr); box(.2, .03, .16, dark, 0, .93, 0, cpr);
+    // the diverted passenger pod: the mother on the right rear seat with her daughter across her lap
+    const fam = E.famCab = new THREE.Group(); C.add(fam);
+    { const mo = new THREE.Group(); mo.position.set(.45, .36, .62); mo.rotation.y = Math.PI; fam.add(mo);
+      const mm = new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true, color: 0x8c3b3b }); mm.color.multiplyScalar(1.4); const mb = mesh(asset('seated'), mm, 0, 0, 0, mo); mb.scale.setScalar(.8);
+      const h = new THREE.Mesh(asset('head'), skin); h.position.set(0, 1.23 * .8, 0); h.scale.setScalar(.8); mo.add(h);
+      const ch = new THREE.Group(); ch.position.set(-.12, .5, -.22); ch.rotation.set(0, 0, Math.PI / 2); ch.scale.setScalar(.55); mo.add(ch);
+      const cb = new THREE.Mesh(asset('person0'), new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true, color: 0xd96a6a })), chh = new THREE.Mesh(asset('head'), skin); cb.position.y = .85; chh.position.y = 1.68; ch.add(cb, chh); }
+    E.famMonitor = new THREE.Mesh(new THREE.PlaneGeometry(.52, .26), new THREE.MeshBasicMaterial({ color: 0x0a0f14, toneMapped: false })); E.famMonitor.position.set(0, 1.0, -1.22); fam.add(E.famMonitor);
+  }
+  setMonitor(canvas) { const tx = this.E.monTex = canvasTex(canvas); for (const m of [this.E.monitor, this.E.famMonitor]) { m.material.map = tx; m.material.color.set(0xffffff); m.material.needsUpdate = true; } }
+  // the cabin for this emergency: the ambulance module or the family on a seat; hidden otherwise
+  _setCabin(em) {
+    const E = this.E, medical = !!em && em.sc.responder === 'medical pod';
+    E.cab.visible = !!em; E.medCab.visible = medical; E.famCab.visible = !!em && !medical && em.kind === 'OUT';
+    for (const s of E.seatMeshes) s.visible = !medical;
+    E.cpr.visible = medical && em.sc.id === 'arrest_london';
+    E.bag.material.color.set(em && em.sc.id === 'bleed_silverton' ? 0x9b1b22 : 0xdfeaf2);
+    E.cabPatient.visible = medical && em.kind === 'OUT';
+    E.para.visible = medical && (em.kind === 'IN' || em.kind === 'OUT');
+  }
+  /** em: an emergency step ({ kind: 'SOS' | 'IN' | 'CARE' | 'OUT' | 'HAND', sc: the scenario, lines: the step texts }) or null */
+  setEmergency(em) {
+    const E = this.E, on = !!em; this.em = em; E.g.visible = on; E.hosp.visible = on; this.stub.visible = !on; E.corr.visible = false; this._setCabin(em); this.inside = false;
+    this.pod.userData.setLivery(on ? (em.sc.responder === 'medical pod' ? 'medical' : 'priority') : 'normal');
+    if (!on) { this.pod.visible = true; return; }
+    const H = E.hosp; if (E.hospSign) { H.remove(E.hospSign); E.hospSign.material.map.dispose(); }
+    const out = em.kind === 'OUT' || em.kind === 'HAND';
+    E.hospSign = textSprite(out ? [em.sc.hospital.name, em.sc.hospital.what] : ['Medical pod standby', em.sc.standby], { size: 2.2, accent: '#ff6b6b', w: 900 }); E.hospSign.position.set(0, 9, -18); H.add(E.hospSign);
+    if (E.ready) { H.remove(E.ready); E.ready.material.map.dispose(); E.ready = null; }
+    if (out) { E.ready = holo(['TEAM READY', `${em.sc.condition} · data from the implant`], { size: 1.6, color: '#7fffb0', w: 900 }); E.ready.position.set(0, 6.6, -19); H.add(E.ready); }
+    E.corr.visible = em.kind === 'IN' || em.kind === 'OUT';
+    if (E.alert) { E.g.remove(E.alert); E.alert.material.map.dispose(); }
+    E.alert = holo(['IMPLANT ALERT', em.sc.vitals.flag], { size: .75, color: '#ff6b6b', w: 900 }); E.alert.position.set(E.patientAt.x + .9, 2.3, E.patientAt.z); E.g.add(E.alert);
+    E.child.visible = false; for (const h of E.helpers) h.visible = false; E.stretcher.visible = false; E.drone.visible = false;
+    E.patient.scale.setScalar(em.sc.id === 'sepsis_ollantaytambo' ? .62 : 1);
+  }
+  // an emergency step that is not a flight: the alarm, the care at the house, the handover at the hospital
+  updateEm(dt, kind, p) {
+    this.t += dt; const E = this.E, P = this.pod, sc = this.em.sc, kid = sc.id === 'sepsis_ollantaytambo', T = this.t;
+    const pa = E.patientAt, lying = (k) => { E.patient.rotation.set(0, Math.PI * .1, Math.PI / 2 * k); E.patient.position.set(pa.x + .9 * k, .02 + .16 * k * (kid ? .62 : 1), pa.z); };
+    let focus, want, look, phase = '', speed = 0;
+    const pulse = (on) => { for (const [r, o] of [[E.pulse, 0], [E.pulse2, .5]]) { const k = ((T * .8 + o) % 1); r.visible = on; r.position.set(pa.x + .9, .08, pa.z); r.scale.setScalar(1 + k * 7); r.material.opacity = .8 * (1 - k); } E.alert.visible = on; };
+    const walkTo = (fig, a, b, k) => {
+      fig.visible = true; const x = lerp(a.x, b.x, k), z = lerp(a.z, b.z, k), u = fig.userData, moving = k > 0 && k < 1;
+      if (moving && u.px !== undefined) u.d += Math.hypot(x - u.px, z - u.pz); u.px = x; u.pz = z;
+      if (u.b) u.b.geometry = moving ? E.poses[Math.floor(u.d / .36) % 4] : E.poses[1];
+      fig.position.set(x, moving ? Math.abs(Math.sin(u.d / .36 * Math.PI)) * .03 : 0, z); if (Math.hypot(b.x - a.x, b.z - a.z) > .01) fig.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+    };
+    for (const h of E.helpers) h.visible = false; E.stretcher.visible = false; E.child.visible = false; E.drone.visible = false;
+    this.walk.hide(0); this.walk.hide(1); this.walk.hide(2); this.walk.commit();
+    if (kind === 'SOS') {
+      P.visible = false; this.wash.visible = false;
+      const fall = smooth(seg(p, .04, .13)); E.patient.visible = true; lying(fall); pulse(p > .14);
+      if (sc.drone) {                                                                       // the AED drone comes in low over the gardens and lands by him
+        const k = smooth(seg(p, .3, .78)), a = V3(pa.x + 90, 45, pa.z - 70), b = V3(pa.x + 2.2, .3, pa.z + 1.2); E.drone.visible = p > .3;
+        E.drone.position.set(lerp(a.x, b.x, k), lerp(a.y, b.y, smooth(seg(p, .55, .8))) + .3, lerp(a.z, b.z, k)); for (const d of E.droneDiscs) d.visible = p < .8;
+        const fa = V3(-56, 0, -2), sp = [V3(pa.x + 1.6, 0, pa.z - .9), V3(pa.x - .2, 0, pa.z + 1.2)];
+        E.helpers.slice(0, 2).forEach((h, i) => walkTo(h, fa, sp[i], smooth(seg(p, .42 + i * .06, .82 + i * .06))));
+      }
+      if (kid) { E.helpers[2].visible = true; E.helpers[2].position.set(pa.x + 2.2, 0, pa.z + .4); E.helpers[2].rotation.y = -1.6; }
+      focus = V3(pa.x + .9, .4, pa.z); const a = T * .1 + 1.1; want = V3(focus.x + 8.5 * Math.cos(a), 4.6, focus.z + 8.5 * Math.sin(a)); look = V3(focus.x, 1.0, focus.z);
+      phase = this.em.lines[p < .34 ? 0 : p < .67 ? 1 : 2];
+    } else if (kind === 'CARE') {
+      P.visible = true; P.userData.setFans(0); P.userData.setTilt(0); P.userData.setGear(1); this.wash.visible = false; pulse(p < .5);
+      const inU = 1 - smooth(seg(p, 0, .2)), outU = smooth(seg(p, .76, 1)), back = p > .74, u = back ? outU : inU;
+      const a = this.path.getPointAt(u), b = this.path.getPointAt(Math.min(1, u + .01));
+      P.position.set(a.x, .02, a.z); P.rotation.set(0, -Math.PI / 2 - Math.atan2(b.z - a.z, b.x - a.x) + (back ? 0 : Math.PI), 0);
+      speed = (p < .2 || p > .76) && u > .01 && u < .99 ? 9 : 0;
+      const d0 = this.path.getPointAt(0), door = V3(d0.x + 1.4, 0, d0.z - 1.2), side = V3(pa.x + 1.8, 0, pa.z + .2), side2 = V3(pa.x + .2, 0, pa.z + 1.3);
+      E.patient.visible = p < .5; if (p < .5) lying(1);
+      const med = E.helpers[0], med2 = E.helpers[1];
+      if (p > .2 && p < .72) { if (p <= .48) walkTo(med, door, side, smooth(seg(p, .2, .3))); else walkTo(med, side, door, smooth(seg(p, .5, .68))); }
+      if (sc.drone && p < .5) { E.drone.visible = true; E.drone.position.set(pa.x + 2.2, .3, pa.z + 1.2); for (const d of E.droneDiscs) d.visible = false; }
+      if (!kid) {
+        const helper = sc.drone ? med2 : E.helpers[2]; if (p > .2 && p < .72) { if (p <= .48) { helper.visible = true; helper.position.copy(side2); } else walkTo(helper, side2, V3(door.x - .4, 0, door.z + .9), smooth(seg(p, .5, .68))); }
+        if (p > .44 && p < .7) { const k = smooth(seg(p, .5, .68)), from = V3(pa.x + .9, 0, pa.z + .6), to = V3(door.x - .2, 0, door.z + .4); E.stretcher.visible = true; E.stretcher.position.set(lerp(from.x, to.x, k), 0, lerp(from.z, to.z, k)); E.stretcher.rotation.y = .2;
+          E.patient.visible = true; E.patient.rotation.set(0, .2, Math.PI / 2); E.patient.position.set(E.stretcher.position.x + .85, .74, E.stretcher.position.z); }
+      } else {                                                                             // her mother carries Sofía to the pod
+        const mum = E.helpers[2]; if (p < .7) { const k = smooth(seg(p, .5, .68)); if (p <= .48) { mum.visible = true; mum.position.set(pa.x + 2.2, 0, pa.z + .4); } else walkTo(mum, V3(pa.x + 2.2, 0, pa.z + .4), door, k); if (p > .48) { E.patient.visible = false; E.child.visible = true; E.child.position.set(mum.position.x + .25, .55, mum.position.z); E.child.rotation.set(0, mum.rotation.y, Math.PI / 2.4); } }
+      }
+      focus = V3((a.x + pa.x) / 2, .6, (a.z + pa.z) / 2); want = back ? V3(a.x + 9, 3.4, a.z + 8) : V3(focus.x + 6.5, 3.2, focus.z + 7.5); look = back ? V3(a.x - 1, 1, a.z - 1.5) : focus.clone();
+      phase = p < .2 ? 'Road mode · up the drive to the door' : p < .5 ? this.em.lines[0] : p < .74 ? this.em.lines[1] : 'Road mode · back down the drive to the garden pad';
+    } else {                                                                               // HAND: the team meets the pod on the hospital pad
+      P.visible = true; P.position.set(RUN, .02, 0); P.rotation.set(0, -Math.PI / 2, 0); P.userData.setFans(0); P.userData.setTilt(0); P.userData.setGear(1); this.wash.visible = false; pulse(false); E.patient.visible = false;
+      const doorH = V3(RUN, 0, -21), podSide = V3(RUN + .6, 0, 2.2);
+      E.helpers.forEach((h, i) => { const off = V3((i - 1) * .9, 0, 0); if (p < .4) walkTo(h, doorH.clone().add(off), podSide.clone().add(off), smooth(seg(p, .02 + i * .03, .3 + i * .03))); else if (p < .92) walkTo(h, podSide.clone().add(off), doorH.clone().add(off), smooth(seg(p, .5, .9))); });
+      if (!kid && p > .38 && p < .92) { const k = smooth(seg(p, .5, .9)); E.stretcher.visible = true; E.stretcher.position.set(lerp(RUN + .6, RUN, k), 0, lerp(1.4, -20, k)); E.stretcher.rotation.y = Math.PI / 2; E.patient.visible = true; E.patient.rotation.set(0, Math.PI / 2, Math.PI / 2); E.patient.position.set(E.stretcher.position.x, .74, E.stretcher.position.z + .85); }
+      if (kid && p > .38 && p < .92) { const mum = E.helpers[2]; E.child.visible = true; E.child.position.set(mum.position.x + .25, .55, mum.position.z); E.child.rotation.set(0, mum.rotation.y, Math.PI / 2.4); }
+      focus = V3(RUN, 1, -6); want = V3(RUN + 16, 7, 13); look = V3(RUN - 1, 2, -9);
+      phase = p < .4 ? `The team meets the pod on the ${sc.hospital.name} pad` : p < .92 ? this.em.lines[0] : `Treatment: ${sc.end}`;
+    }
+    P.userData.tick(dt);
+    // camera: smoothed offsets round the focus, as in the flights
+    const wOff = want.sub(focus), lOff = look.sub(focus);
+    if (!this.camInit) { this.camOff = wOff.clone(); this.lookOff = lOff.clone(); this.camInit = true; }
+    this.camOff.lerp(wOff, 1 - Math.exp(-dt * 1.8)); this.lookOff.lerp(lOff, 1 - Math.exp(-dt * 2.6));
+    this.camera.position.copy(focus).add(this.camOff); this.camera.lookAt(focus.clone().add(this.lookOff)); this.sky.follow(this.camera);
+    this._ambient(dt); this.homeSign.visible = kind !== 'HAND'; for (const B of this.bounds) B.sp.visible = B.ring.visible = false;
+    this.sunL.position.set(focus.x - 200, 400, focus.z + 120); this.sunL.target.position.copy(focus);
+    this.st = { x: P.position.x, y: 0, speed, phase, home: true };
+  }
+  _ambient(dt) {
+    for (let i = 0; i < 16; i++) { const a = this.t * .22 + i * .35, rad = 70 + (i % 4) * 9, flap = Math.sin(this.t * 9 + i) * .5; this._bq.setFromAxisAngle(V3(0, 1, 0), -a + Math.PI); this._bm.compose(V3(-40 + Math.cos(a) * rad + (i % 3) * 4, 46 + (i % 5) * 2.2 + Math.sin(a * 2) * 5, -20 + Math.sin(a) * rad * .7), this._bq, V3(1.5, 1 + flap * 3, 1.5)); this.birds.setMatrixAt(i, this._bm); } this.birds.instanceMatrix.needsUpdate = true;
+    const F = this.fleet; this.traffic.forEach((T, i) => { T.x += T.dir * T.v * dt * 4; if (T.x > RUN + 3000) T.x = -3000; if (T.x < -3000) T.x = RUN + 3000; F.put(i, T.x, T.y, T.z, T.dir > 0 ? -Math.PI / 2 : Math.PI / 2); }); F.commit();
+    this.stub.userData.update(dt, this.t);
   }
   // the house, its garden and the lane: where the trip begins
   _home(env) {
@@ -148,12 +333,12 @@ export class AirScene {
     addRobots(H, [[hx + 3.2, .06, hz + 6.6, 2.4]]); box(1.3, .7, .9, std(0x39434d, .5, .4), hx + 4.4, .45, hz + 6.9, H, true); box(1.2, .05, .02, basic(0xffb65c), hx + 4.4, .72, hz + 7.36, H);   // the house robot brings out the luggage cassette
     { const hp = holo(['PAD CLEAR', '30 m circle · Hive slot held'], { size: 2.4 }); hp.position.set(0, 7.5, -6); S.add(hp); this.padHolo = hp; }
     this.walk = makeWalkers(H, 3, 9); this.doorAt = [hx + .6, hz + 5.4];                                                 // the travellers
-    const sign = textSprite(['Home', 'Őrség village · the pod is at the door'], { size: 1.7, accent: '#7fe0a0', w: 820 }); sign.position.set(hx - 1, 10.6, hz + 2); H.add(sign); this.homeSign = sign; this.homeSignG = H; this.homeSignAt = sign.position.clone();
+    const sign = textSprite(['Csorvás', 'the pod is at the door'], { size: 1.7, accent: '#7fe0a0', w: 820 }); sign.position.set(hx - 1, 10.6, hz + 2); H.add(sign); this.homeSign = sign; this.homeSignG = H; this.homeSignAt = sign.position.clone();
   }
   // info.flip: the hop runs the other way, from the road port to the village (the end of a trip)
   enter(leg, info = {}) {
-    this.leg = leg; this.km = Math.max(leg.km || 30, 1); this.flip = !!info.flip;
-    { const lines = info.arriving ? ['Destination', info.name || ''] : [info.name || 'Home', 'the pod is at the door']; this.homeSignG.remove(this.homeSign); this.homeSign.material.map.dispose(); this.homeSign = textSprite(lines, { size: 1.7, accent: '#7fe0a0', w: 820 }); this.homeSign.position.copy(this.homeSignAt); this.homeSignG.add(this.homeSign); }
+    this.leg = leg; this.km = Math.max(leg.km || 30, 1); this.flip = !!info.flip; this.cruiseKmh = leg.kmh || 250;   // the model's speed band for this hop
+    { const lines = info.signLines || (info.arriving ? ['Destination', info.name || ''] : [info.name || 'Start', 'the pod is at the door']); this.homeSignG.remove(this.homeSign); this.homeSign.material.map.dispose(); this.homeSign = textSprite(lines, { size: 1.7, accent: '#7fe0a0', w: 820 }); this.homeSign.position.copy(this.homeSignAt); this.homeSignG.add(this.homeSign); }
     this.cruiseAlt = this.km < 50 ? 450 : 1000;          // middle of the local / regional layer
     this.layerName = this.km < 50 ? 'Local layer 300–600 m' : 'Regional layer 600–1,500 m';
     this.t = 0; this.camInit = false;
@@ -163,17 +348,20 @@ export class AirScene {
   state(p) {
     const A = this.cruiseAlt;
     // roof rotors: about 9 s to deploy and 10 s to stow in real time, shown here in about 4 s and 3 s
-    const fans = p < .17 ? seg(p, .012, .165) : p > .89 ? 1 - seg(p, .895, .995) : 1;
-    const up = smooth(seg(p, .17, .28)) * 150, climb = smooth(seg(p, .28, .41)), desc = smooth(seg(p, .70, .82)), land = smooth(seg(p, .82, .89));
+    // deploy runs p .035-.16 (about 3.3 s of the 26 s hop), after the Hive clearance; stow runs p .882-.998 (about 3 s), after touchdown at .88
+    const stow = p > .88, d = seg(p, .035, .16), s = seg(p, .882, .998), fans = p < .17 ? d : stow ? 1 - s : 1;
+    const up = smooth(seg(p, .17, .28)) * 150, climb = smooth(seg(p, .28, .41)), desc = smooth(seg(p, .70, .82)), land = smooth(seg(p, .82, .88));
     const y = p < .28 ? up : p < .70 ? 150 + (A - 150) * climb : p < .82 ? A + (150 - A) * desc : 150 * (1 - land);
     const xs = smooth(seg(p, .29, .81)), x = this.flip ? RUN * (1 - xs) : RUN * xs;
-    const speed = p < .29 || p > .81 ? (p > .17 && p < .28 ? 4.5 * 3.6 : p > .82 && p < .89 ? 3 * 3.6 : 0) : 250 * Math.min(smooth(seg(p, .29, .39)), smooth(seg(.81 - p, 0, .1)));
+    const speed = p < .29 || p > .81 ? (p > .17 && p < .28 ? 4.5 * 3.6 : p > .82 && p < .88 ? 3 * 3.6 : 0) : (this.em ? this.sprintKmh || 450 : this.cruiseKmh || 250) * Math.min(smooth(seg(p, .29, .39)), smooth(seg(.81 - p, 0, .1)));
     const tilt = (p > .28 && p < .81) ? Math.min(smooth(seg(p, .285, .37)), smooth(seg(.81 - p, 0, .08))) : 0;
-    let phase = p < .04 ? 'Hive clearance in under 10 s' : p < .07 ? 'Roof rail doors open' : p < .13 ? 'Four arms rise from the roof rails into an X' : 'Blades swing out · eight rotors spin up';
+    let phase = p < .035 ? 'Hive clearance in under 10 s' : d < .167 ? 'Roof rail doors open 110°' : d < .722 ? 'Four arms rise from the roof rails into an X' : d < .778 ? 'Down-locks engage · blue lock lights on' : 'Rail doors close · rotors spin up, blades swing out';
     if (p >= .17) phase = 'Vertical lift in the clear 30 m circle'; if (p >= .28) phase = 'Transition · rotors tilt 11° forward';
     if (p >= .41) phase = 'Cruise · ' + this.layerName; if (p >= .70) phase = this.flip ? 'Descent to 150 m over the village' : 'Descent to 150 m over the road port'; if (p >= .82) phase = this.flip ? 'Vertical landing on the garden pad' : 'Vertical landing on the port pad, beside the on-ramp';
-    if (p >= .895) phase = p < .93 ? 'Rotors stop · blades fold along the arms' : p < .98 ? 'Arms fold back into the roof rails' : 'Rail doors shut · road mode';
-    return { x, y, fans, tilt, speed, phase };
+    if (this.em) { if (p >= .41 && p < .70) phase = `Emergency sprint · ${this.sprintKmh || 450} km/h in the priority corridor: the Hive holds the other pods clear`;
+      if (this.em.kind === 'OUT' && p > .34 && p < .7) phase = { heart_csorvas: 'Inside the pod: drip in, heparin and pain relief; her ECG streams to the cath lab', arrest_london: p < .5 ? 'Inside the pod: the machine keeps up CPR · the paramedic ventilates and charges for shock 3' : 'Inside the pod: shock 3 · his heart restarts · pulse back', bleed_silverton: 'Inside the pod: blood runs in; his pressure comes back up', sepsis_ollantaytambo: 'Inside the pod: her mother holds her; the doctor on video watches her readings' }[this.em.sc.id]; if (p >= .82 && p < .882) phase = this.flip ? 'Vertical landing on the garden pad beside the house' : `Vertical landing on the ${this.em.sc.hospital.name} pad`; }
+    if (p >= .882) phase = s < .1 ? 'Touchdown · the motors brake the rotors' : s < .2 ? 'Hubs index · blades fold back along the arms' : s < .35 ? 'Rail doors open' : s < .85 ? 'Arms swing down into the roof rails' : 'Rail doors close and latch · road mode';
+    return { x, y, fans, stow, tilt, speed, phase, prog: xs };   // prog: how far along the ground the hop is (0 while it only climbs or lands)
   }
   // doorP runs 0..1 while the pod is still at home: waiting at the door, then rolling to the pad
   update(dt, p, doorP = 1, arriving = false) {
@@ -183,7 +371,7 @@ export class AirScene {
       const u = smooth(seg(doorP, .45, 1)), a = this.path.getPointAt(u), b = this.path.getPointAt(Math.min(1, u + .01));
       const head = -Math.PI / 2 - Math.atan2(b.z - a.z, b.x - a.x) + (arriving ? Math.PI : 0);
       P.position.set(a.x, .02, a.z); P.rotation.set(0, u > .99 ? (arriving === !this.flip ? Math.PI / 2 : -Math.PI / 2) : head, 0);
-      P.userData.setFans(0); P.userData.setTilt(0);
+      P.userData.setFans(0); P.userData.setTilt(0); P.userData.setGear(1); this.wash.visible = false;
       // the travellers: out of the front door and into the pod before it moves; at the end of a trip, out of the pod and in at the door
       for (let i = 0; i < 3; i++) {
         const w = arriving ? smooth(seg(.45 - doorP, .004 + i * .006, .034 + i * .006)) : 1 - smooth(seg(doorP, .03 + i * .05, .3 + i * .05));   // 1 at the house door, 0 at the pod
@@ -191,15 +379,19 @@ export class AirScene {
         if (show) this.walk.put(i, lerp(px, dx, w), .06, lerp(pz, dz, w), this.t); else this.walk.hide(i);
       }
       this.walk.commit();
-      st = { x: a.x, y: 0, speed: u > 0 && u < 1 ? 9 * Math.sin(Math.PI * u) + 1 : 0, phase: arriving ? (doorP < .45 ? 'At the door · you have arrived · out of the pod and home' : 'Road mode · up the drive to the door') : doorP < .38 ? 'At the door · everyone aboard, bags in the cassette' : doorP < .45 ? 'Doors shut' : 'Road mode · down the drive to the garden pad', home: true };
+      st = { prog: arriving ? 1 : 0, x: a.x, y: 0, speed: u > 0 && u < 1 ? 9 * Math.sin(Math.PI * u) + 1 : 0, phase: arriving ? (doorP < .45 ? 'At the door · you have arrived · out of the pod and in at the door' : 'Road mode · up the drive to the door') : doorP < .38 ? 'At the door · everyone aboard, bags in the cassette' : doorP < .45 ? 'Doors shut' : 'Road mode · down the drive to the garden pad', home: true };
     } else {
       st = this.state(p); P.position.set(st.x, st.y + .02, 0); P.rotation.set(0, this.flip ? Math.PI / 2 : -Math.PI / 2, st.tilt * .1);
-      P.userData.setFans(st.fans); P.userData.setTilt(st.tilt); P.userData.spin(dt, 46);
+      if (this.em && this.em.kind === 'OUT') { const inside = p > .34 && p < .7; if (inside !== this.inside) { this.inside = inside; this.cutReq = true; this.camInit = false; P.userData.fanK = -1; P.userData.setFans(st.fans, st.stow); } }
+      P.userData.setFans(st.fans, st.stow); P.userData.setTilt(st.tilt); P.userData.setGear(1 - smooth(seg(st.y, 1.5, 7))); P.userData.spin(dt, 46);
+      { const wk = (P.userData.rotorSpeed || 0) * (1 - smooth(seg(st.y, 4, 32))); this.wash.visible = wk > .01;
+        if (this.wash.visible) { const sc = 9 + 9 * smooth(seg(st.y, 0, 26)) + Math.sin(this.t * 3.1) * .35; this.wash.position.set(st.x, .07, 0); this.wash.scale.set(sc, sc, 1); this.wash.rotation.z += dt * 1.4; this.wash.material.opacity = .5 * wk; } }
     }
-    this.st = st;
-    for (let i = 0; i < 16; i++) { const a = this.t * .22 + i * .35, rad = 70 + (i % 4) * 9, flap = Math.sin(this.t * 9 + i) * .5; this._bq.setFromAxisAngle(V3(0, 1, 0), -a + Math.PI); this._bm.compose(V3(-40 + Math.cos(a) * rad + (i % 3) * 4, 46 + (i % 5) * 2.2 + Math.sin(a * 2) * 5, -20 + Math.sin(a) * rad * .7), this._bq, V3(1.5, 1 + flap * 3, 1.5)); this.birds.setMatrixAt(i, this._bm); } this.birds.instanceMatrix.needsUpdate = true;
-    const F = this.fleet; this.traffic.forEach((T, i) => { T.x += T.dir * T.v * dt * 4; if (T.x > RUN + 3000) T.x = -3000; if (T.x < -3000) T.x = RUN + 3000; F.put(i, T.x, T.y, T.z, T.dir > 0 ? -Math.PI / 2 : Math.PI / 2); }); F.commit();
-    this.stub.userData.update(dt, this.t);
+    this.st = st; P.visible = true; P.userData.tick(dt);
+    if (this.em && this.E.corr.visible) { this.E.corr.position.y = this.cruiseAlt; this.E.chev.material.opacity = .35 + .25 * Math.sin(this.t * 6); }
+    if (this.em) { const E = this.E; E.pulse.visible = E.pulse2.visible = E.alert.visible = false; E.drone.visible = false; for (const h of E.helpers) h.visible = false; E.stretcher.visible = false; E.child.visible = false;
+      E.patient.visible = this.em.kind === 'IN'; if (E.patient.visible) { E.patient.rotation.set(0, Math.PI * .1, Math.PI / 2); E.patient.position.set(E.patientAt.x + .9, .18, E.patientAt.z); } }
+    this._ambient(dt);
     // cameras stay close to the pod: at the door, round the pad, climbing, in the cruise and coming down on the port pad
     const px = P.position.x, py = P.position.y, pz = P.position.z;
     let want, look;
@@ -208,10 +400,30 @@ export class AirScene {
     else if ((p > .22 && p < .43) || (p > .68 && p < .82)) { want = V3(px + 6, py + 6.5, 14); look = V3(px, py + .9, 0); }
     else if (p < .82) { want = V3(px + 9.4 * Math.sin(this.t * .25 - .9), py + 3.4, 8.2); look = V3(px + .4, py + .5, 0); }
     else { want = V3(px - 8.5, py + 5, 9.5); look = V3(px + 1, py + 1.3, -2); }
+    if (this.inside) {                                                                   // inside the cabin: the camera is fixed to the pod
+      const fam = this.em.sc.responder !== 'medical pod', E = this.E, T = this.t;
+      P.updateMatrixWorld(true); const b = P.userData.body; b.updateMatrixWorld(true);
+      // a cutaway: the glass roof is lifted off and the camera looks in from just outside the pod
+      E.glass.visible = false; const sw = Math.sin(T * .25) * .25;
+      for (const f of P.userData.fans) f.arm.visible = f.head.visible = f.doorG.visible = false;   // the rotors overhead are left out of the cutaway
+      this.camera.position.copy(b.localToWorld(fam ? V3(-1.45, 1.6, -1.0 + sw) : V3(1.55, 1.62, .95 + sw))); this.camera.lookAt(b.localToWorld(fam ? V3(.35, .72, .45) : V3(-.1, .72, -.3)));
+      if (!fam) {                                                                           // the work goes on: compressions, the bag, the drip
+        const arrest = this.em.sc.id === 'arrest_london', beating = arrest && p < .5;
+        E.piston.position.y = beating ? 1.0 - .06 * Math.max(0, Math.sin(T * 11.5)) : 1.0;
+        E.bagV.visible = arrest; if (arrest) E.bagV.scale.set(1, 1 - .35 * Math.max(0, Math.sin(T * 2.1)), 1);   // a breath every 3 s
+        E.para.rotation.z = .03 * Math.sin(T * 1.1);
+        E.cabPatient.position.y = .71 - (beating ? .012 * Math.max(0, Math.sin(T * 11.5)) : 0);
+      }
+      if (E.monTex && this.monitorDirty) { E.monTex.needsUpdate = true; this.monitorDirty = false; }
+      this.sky.follow(this.camera); for (const B of this.bounds) B.sp.visible = B.ring.visible = false; this.homeSign.visible = false;
+      this.sunL.position.set(px - 200, py + 400, pz + 120); this.sunL.target.position.set(px, py, pz);
+      return;
+    }
+    if (this.E.glass) this.E.glass.visible = true;
     // the camera rides with the pod (offsets are smoothed, not positions), so speed never drags it behind
     const pod = V3(px, py, pz), wOff = want.sub(pod), lOff = look.sub(pod);
-    if (!this.camInit) { this.camOff = wOff.clone(); this.lookOff = lOff.clone(); this.camInit = true; }
-    this.camOff.lerp(wOff, 1 - Math.exp(-dt * 1.8)); this.lookOff.lerp(lOff, 1 - Math.exp(-dt * 2.6));
+    if (!this.camInit) { this.camOff = wOff.clone(); this.lookOff = lOff.clone(); this.camV = V3(); this.lookV = V3(); this.camInit = true; }
+    spring(this.camOff, this.camV, wOff, 2.4, dt); spring(this.lookOff, this.lookV, lOff, 3.4, dt);
     this.camera.position.copy(pod).add(this.camOff); this.camera.lookAt(pod.clone().add(this.lookOff)); this.sky.follow(this.camera);
     for (const B of this.bounds) { const near = !atHome && Math.abs(py - B.y) < 45; B.sp.visible = B.ring.visible = near; B.sp.position.x = px + 1.5; B.ring.position.x = px; }
     this.homeSign.visible = atHome;
@@ -219,5 +431,5 @@ export class AirScene {
   }
   // test hook: pods that overlap right now (our pod, the other pods in the air, the pods on the high-speed road)
   touching() { return touchingPods(this.pod, [this.fleet, this.stub.userData.fleet]); }
-  telemetry() { const s = this.st || {}; return s.home ? { speed: s.speed, phase: s.phase } : { speed: s.speed || 0, alt: s.y || 0, phase: s.phase, cruiseAlt: this.cruiseAlt, layer: this.layerName }; }
+  telemetry() { const s = this.st || {}; return s.home ? { speed: s.speed, phase: s.phase, prog: s.prog } : { speed: s.speed || 0, alt: s.y || 0, phase: s.phase, cruiseAlt: this.cruiseAlt, layer: this.layerName, prog: s.prog }; }
 }

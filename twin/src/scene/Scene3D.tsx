@@ -53,8 +53,8 @@ const SEG = 10;
 const GAP_VIS = 0.06; // Halbach air gap drawn exaggerated (the real gap is about 20 mm)
 // multi-lane maglev highway: lane 0 = speed-up / exit lane (from the entry gate), lanes 1 and 2 = full-speed lanes
 const LANE_W = 3.6;
-const LANE1_N = 11; // other pods drawn in the pod's own platoon
-const LANE2_N = 8; // a second platoon in the next lane
+const LANE1_N = 11; // other pods drawn in the pod's lane (at the 2 s headway, or in the later-upgrade platoon)
+const LANE2_N = 8; // pods in the next full-speed lane
 const TRAFFIC_MODELS = [MODELS.five, MODELS.duo, MODELS.access, MODELS.five];
 
 export function Scene3D(props: Scene3DProps) {
@@ -86,14 +86,14 @@ function SceneContent({ result, clock, model, camera, night, showForces, alignDi
   const padRefs = useRef<(THREE.Group | null)[]>([]);
   const podY = useRef(0);
   const laneRefs = useRef<(THREE.Group | null)[]>([]);
-  // where the pod's platoon slot is: it reaches the pod at MERGE and leaves it at EXIT, always at the cruise speed
+  // where the pod's slot in the full-speed lane is: it reaches the pod at MERGE and leaves it at EXIT, always at the cruise speed
   const traffic = useMemo(() => {
     const m = result.events.find((e) => e.to === 'MERGE');
     const x = result.events.find((e) => e.to === 'EXIT');
-    const vC = (result.legs.find((l) => l.cruiseKmhUsed !== undefined)?.cruiseKmhUsed ?? 550) / 3.6;
+    const vC = (result.legs.find((l) => l.cruiseKmhUsed !== undefined)?.cruiseKmhUsed ?? 600) / 3.6;
     const gap = Math.max(0, ...result.records.map((r) => r.platoonGapM));
     if (!m) return null;
-    return { tM: m.timeS, sM: m.positionM, tE: x?.timeS ?? Infinity, sE: x?.positionM ?? 0, vC, gap, n: result.platoonSize };
+    return { tM: m.timeS, sM: m.positionM, tE: x?.timeS ?? Infinity, sE: x?.positionM ?? 0, vC, gap, n: result.platoonSize, headway: result.headwayM };
   }, [result]);
   const lastFrame = useRef(0);
 
@@ -243,12 +243,14 @@ function SceneContent({ result, clock, model, camera, night, showForces, alignDi
     const st = rotorStages(deploy);
     if (rigRef.current) poseRoofRig(rigRef.current, st, tilt * cruiseTiltDeg, spinRate * frameDt, demoStart !== null ? 8 : smp.rotorsOnline, demoStart !== null ? 4 : smp.armsOnline, cut, mats.roof);
 
-    // traffic: individual pods on their own maglev in virtual platoons in the full-speed lanes (nothing is coupled)
+    // traffic: individual pods on their own maglev in the full-speed lanes (nothing is coupled). Baseline: one pod every
+    // headway (about 333 m at 2 s and 600 km/h). Only with the later-upgrade close-gap platoon (slider > 1) are they a few metres apart.
     const showTraffic = onGuidewaySet && traffic !== null && smp.legIndex === result.legs.findIndex((l) => l.kind === 'guideway') && clock.t > traffic.tM - 400 && clock.t < traffic.tE + 300;
     const slotS = traffic ? (clock.t <= traffic.tE ? traffic.sM + traffic.vC * (clock.t - traffic.tM) : traffic.sE + traffic.vC * (clock.t - traffic.tE)) : 0;
     const slotX = slotS - smp.s;
-    const unit = 5.5 + (traffic && traffic.gap > 0 ? traffic.gap : 6);
-    const n1 = traffic && traffic.gap > 0 ? Math.min(LANE1_N, traffic.n - 1) : 0;
+    const close = !!traffic && traffic.gap > 0;
+    const unit = close ? 5.5 + traffic!.gap : (traffic?.headway ?? 333);
+    const n1 = close ? Math.min(LANE1_N, traffic!.n - 1) : 4; // baseline: two pods ahead and two behind at the headway
     const ahead = Math.floor(n1 / 2);
     laneRefs.current.forEach((g, k) => {
       if (!g) return;
@@ -264,7 +266,7 @@ function SceneContent({ result, clock, model, camera, night, showForces, alignDi
         z = -LANE_W + zs;
       } else {
         const j = k - LANE1_N;
-        x = slotX + 90 + j * 12; // a second platoon in lane 2, same speed
+        x = close ? slotX + 90 + j * 12 : slotX + unit / 2 + (j - 3) * unit; // lane 2, same speed: a second platoon, or pods at the headway
         z = -2 * LANE_W + zs;
       }
       g.visible = showTraffic && Math.abs(x) < 900;

@@ -37,8 +37,13 @@ def load_param_table(path=None):
 
 
 def load_params(path=None):
-    """Parameter values only, as a plain dict."""
-    return {k: v["value"] for k, v in load_param_table(path).items()}
+    """Parameter values only, as a plain dict. The air-hop ranges are derived from the battery rule (J105c),
+    not typed in: usable energy (share x pack - hover) over the energy per km of the band."""
+    P = {k: v["value"] for k, v in load_param_table(path).items()}
+    usable = P["air_battery_usable_share"] * P["air_battery_kwh"] - P["air_hover_kwh"]
+    P["air_max_km"] = usable / P["air_cruise_kwh_per_km"]
+    P["air_fast_max_km"] = usable / (P["air_cruise_kwh_per_km"] * P["air_fast_energy_factor"])
+    return P
 
 
 def _yes(s):
@@ -57,6 +62,7 @@ class Place:
     lon: float
     guideway: bool = True   # served by the high-speed road network
     rural: bool = False     # village with no guideway within 30 km
+    landmass: str = ""      # "" = the continental network; otherwise an island (see data/links.csv)
 
 
 @dataclass
@@ -77,6 +83,7 @@ class Hub:
     open_arc: str = ""
     tag: str = "[S]"
     note: str = ""
+    landmass: str = ""      # "" = the continental network; otherwise an island (see data/links.csv)
 
     @property
     def is_gate(self):
@@ -99,8 +106,108 @@ def load_hubs(path=None):
                 equatorial=_yes(r["equatorial"]),
                 coastal=_yes(r["coastal"]),
                 exists_2026=_yes(r["exists_2026"]),
-                open_arc=r["open_arc"], tag=r["tag"], note=r["note"])
+                open_arc=r["open_arc"], tag=r["tag"], note=r["note"],
+                landmass=(r.get("landmass") or "").strip())
     return hubs
+
+
+_LINKS = None
+_ROADS = None
+
+
+def load_road_km(path=None, points=None):
+    """Real road distances (data/road_km.csv) keyed by the rounded coordinates of both ends
+    (data/road_points.csv gives each id's coordinates). Value: km, or None for no land route."""
+    path = path or os.path.join(DATA, "road_km.csv")
+    points = points or os.path.join(DATA, "road_points.csv")
+    table = {}
+    if not (os.path.exists(path) and os.path.exists(points)):
+        return table
+    with open(points, encoding="utf-8", newline="") as f:
+        where = {r["id"]: _coord_key(float(r["lat"]), float(r["lon"])) for r in csv.DictReader(f)}
+    hubs_path = os.path.join(DATA, "hubs.csv")      # every hub is a road point; "<id>_terminal" too
+    if os.path.exists(hubs_path):
+        with open(hubs_path, encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                where.setdefault(r["id"], _coord_key(float(r["lat"]), float(r["lon"])))
+                if (r.get("terminal_lat") or "").strip():
+                    where.setdefault(r["id"] + "_terminal",
+                                     _coord_key(float(r["terminal_lat"]), float(r["terminal_lon"])))
+    with open(path, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            if r["a"] in where and r["b"] in where:
+                km = r["road_km"].strip()
+                table[frozenset((where[r["a"]], where[r["b"]]))] = float(km) if km else None
+    return table
+
+
+def _coord_key(lat, lon):
+    return (round(lat, 3), round(lon, 3))
+
+
+def road_km_between(a_lat, a_lon, b_lat, b_lon):
+    """(found, km): found is False if the pair is not in the road table; km is None for no land route."""
+    global _ROADS
+    if _ROADS is None:
+        _ROADS = load_road_km()
+    key = frozenset((_coord_key(a_lat, a_lon), _coord_key(b_lat, b_lon)))
+    if key in _ROADS:
+        return True, _ROADS[key]
+    return False, None
+
+
+_SEA = None
+
+
+def load_hx5_sea_routes(path=None):
+    """HX-5 sea and polar routes (data/hx5_sea_routes.csv, built by tools/hx5_sea_routes.py; job J100).
+    Keyed (from_hub, to_hub) in both directions: (straight_km, km, subsonic_km, waypoints in travel order)."""
+    path = path or os.path.join(DATA, "hx5_sea_routes.csv")
+    table = {}
+    if not os.path.exists(path):
+        return table
+    with open(path, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            wps = [tuple(float(x) for x in w.split()) for w in r["waypoints"].split(";") if w.strip()]
+            v = (float(r["straight_km"]), float(r["km"]), float(r["subsonic_km"]))
+            table[(r["from_hub"], r["to_hub"])] = v + (wps,)
+            table[(r["to_hub"], r["from_hub"])] = v + (list(reversed(wps)),)
+    return table
+
+
+def hx5_sea_route(a, b, P):
+    """(km, subsonic_km, waypoints) for the HX-5 between hubs a and b, or None if the table has no
+    up-to-date entry (the straight line must match the table's within 1 km, so a moved hub is not
+    given a stale route)."""
+    global _SEA
+    if _SEA is None:
+        _SEA = load_hx5_sea_routes()
+    v = _SEA.get((a.id, b.id))
+    if v is None or abs(v[0] - gc_km(a.lat, a.lon, b.lat, b.lon, P["earth_radius_km"])) > 1.0:
+        return None
+    return v[1], v[2], v[3]
+
+
+def load_links(path=None):
+    """Pairs of landmasses joined by a fixed link (data/links.csv, rows with used_by_model = y).
+    "" is the continental network. Returns a set of frozensets."""
+    path = path or os.path.join(DATA, "links.csv")
+    links = set()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                if _yes(r["used_by_model"]) and r["name"].strip().lower() != "none":
+                    links.add(frozenset((r["landmass_a"].strip(), r["landmass_b"].strip())))
+    return links
+
+
+def land_linked(a, b):
+    """True if a ground vehicle can get from landmass a to landmass b (same one, or a fixed link)."""
+    global _LINKS
+    if _LINKS is None:
+        _LINKS = load_links()
+    a, b = (a or "").strip(), (b or "").strip()
+    return a == b or frozenset((a, b)) in _LINKS
 
 
 @dataclass
@@ -135,9 +242,11 @@ def load_pairs(path=None):
             pairs.append(Pair(
                 id=r["id"], label=r["label"],
                 origin=Place(r["origin"], float(r["origin_lat"]), float(r["origin_lon"]),
-                             _yes(r["origin_guideway"]), _yes(r["origin_rural"])),
+                             _yes(r["origin_guideway"]), _yes(r["origin_rural"]),
+                             (r.get("origin_landmass") or "").strip()),
                 dest=Place(r["destination"], float(r["dest_lat"]), float(r["dest_lon"]),
-                           _yes(r["dest_guideway"]), _yes(r["dest_rural"])),
+                           _yes(r["dest_guideway"]), _yes(r["dest_rural"]),
+                           (r.get("dest_landmass") or "").strip()),
                 route_2026=r["route_2026"],
                 parts_2026={k: int(r[k + "_2026_min"]) for k in PARTS_2026},
                 published_2026_min=int(r["published_2026_min"]),
@@ -225,6 +334,7 @@ class Leg:
     seat_kwh: float = 0.0       # energy for one aircraft seat (seat-km basis)
     seat_kwh_full: float = 0.0  # one seat's share of a full flight (upper bound)
     note: str = ""
+    path: list = None           # HX-5 sea route: waypoints between the hubs (lat, lon), [] = great circle
 
     @property
     def short(self):
@@ -318,9 +428,9 @@ def hs_overhead_steps(P):
     change = hs_speed_change_min(P)
     return [
         ("Port ramp in, on wheels, to the merge lane", P["hs_port_ramp_in_min"]),
-        ("Merge lane: lift on the Halbach skids at 50 km/h, wheels retract, speed up to 550 km/h", change),
+        (f"Merge lane: lift on the Halbach skids at 50 km/h, wheels retract, speed up to {P['hs_speed_kmh']:g} km/h", change),
         ("Speed trim and merge into the booked gap in the full-speed lane", P["hs_merge_min"]),
-        ("Exit lane: slow from 550 km/h, touch down at 50 km/h", change),
+        (f"Exit lane: slow from {P['hs_speed_kmh']:g} km/h, touch down at 50 km/h", change),
         ("Wheels down, exit ramp and out to the street", P["hs_exit_touchdown_min"]),
     ]
 
@@ -328,6 +438,17 @@ def hs_overhead_steps(P):
 def hs_overhead_min(P):
     """Fixed minutes of a high-speed road leg: no drive-on, lock or sled (the pod levitates itself)."""
     return sum(m for _, m in hs_overhead_steps(P))
+
+
+def hs_headway_spacing_m(P):
+    """Baseline spacing in the full-speed lane (bible 14, 26 Nov 2026): the distance covered in
+    one headway at cruise speed. 2 s at 600 km/h = about 333 m (306 m at the earlier 550), with block braking."""
+    return P["hs_speed_kmh"] / 3.6 * P["hs_headway_s"]
+
+
+def hs_lane_capacity_per_h(P):
+    """Baseline pods per hour per full-speed lane at the set headway: 3,600 / 2 s = 1,800 [C]."""
+    return 3600 / P["hs_headway_s"]
 
 
 def hs_trailing_drag_ratio(P, gap_m=None):
@@ -339,13 +460,15 @@ def hs_trailing_drag_ratio(P, gap_m=None):
 
 
 def hs_kwh_per_pod_km(P, case=None, gap_m=None):
-    """Grid energy per pod-km at 550 km/h on the pod's own maglev (same physics as the twin):
+    """Grid energy per pod-km at the running speed (600 km/h since J105) on the pod's own maglev (same physics as the twin):
 
         E = (0.5 * rho * CdA_eff * v^2  +  m * g / (L/D)_magnetic  +  other losses) / eta_LSM
 
     aerodynamic drag + magnetic drag of the passive Halbach skids + other running losses,
     over the efficiency of the track's linear motor. Passive skids need no levitation power.
-    case = 'solo' or 'platoon' (n pods; the leader gets no drafting benefit).
+    case = 'solo' (the BASELINE: 2-second headway, about 306 m apart, so no drafting) or
+    'platoon' (the LATER close-gap upgrade, only if trials prove it [S]: n pods at
+    hs_platoon_gap_m; the leader gets no drafting benefit).
     """
     case = case or P["hs_energy_case"]
     v = P["hs_speed_kmh"] / 3.6
@@ -365,28 +488,47 @@ def leg_hs(km, P, label):
                pod_kwh=km * hs_kwh_per_pod_km(P))
 
 
-def air_overhead_steps(P):
+def air_fast(km, P):
+    """J105 two-speed rule: hops from air_fast_min_km to air_fast_max_km fly the 350 km/h compound cruise
+    (arm-fairing wings, slowed rotors, above 450-600 m and away from homes). Shorter hops stay at 250 km/h
+    (quiet and cheap), and so do longer ones up to air_max_km, which the battery cannot cover at 350."""
+    lo, hi = P.get("air_fast_min_km"), P.get("air_fast_max_km")
+    return lo is not None and hi is not None and lo <= km <= hi
+
+
+def air_speed_kmh(km, P):
+    return P["air_fast_cruise_kmh"] if air_fast(km, P) else P["air_cruise_kmh"]
+
+
+def air_kwh_per_km(km, P):
+    return P["air_cruise_kwh_per_km"] * (P["air_fast_energy_factor"] if air_fast(km, P) else 1.0)
+
+
+def air_overhead_steps(P, cruise_kmh=None):
     """The fixed steps of one pod air hop with the roof rotors, as the digital twin simulates
     them (J56), in minutes. The hop ends with the pod on the pad, rotors stowed."""
-    v = P["air_cruise_kmh"] / 3.6
+    cruise_kmh = cruise_kmh or P["air_cruise_kmh"]
+    v = cruise_kmh / 3.6
     transition_s = v / (2 * P["air_transition_accel_g"] * 9.80665)
     return [
         ("Hive clearance", P["air_clearance_s"] / 60),
         ("Roof rotors deploy (doors, arms out and up, spin-up)", P["air_deploy_s"] / 60),
         ("Vertical climb to 150 m", P["air_vertical_climb_s"] / 60),
-        ("Transition to 250 km/h, climbing on to 450 m", transition_s / 60),
+        (f"Transition to {cruise_kmh:g} km/h, climbing on to 450 m", transition_s / 60),
         ("Slow down, approach and vertical landing", P["air_approach_landing_s"] / 60),
         ("Rotors fold and stow into the roof troughs", P["air_stow_s"] / 60),
     ]
 
 
-def air_overhead_min(P):
-    return sum(m for _, m in air_overhead_steps(P))
+def air_overhead_min(P, cruise_kmh=None):
+    return sum(m for _, m in air_overhead_steps(P, cruise_kmh))
 
 
 def leg_air(km, P, label):
-    return Leg("A", label, air_overhead_min(P) + km / P["air_cruise_kmh"] * 60, km,
-               pod_kwh=P["air_hover_kwh"] + P["air_climb_transition_kwh"] + km * P["air_cruise_kwh_per_km"])
+    """One pod air hop. {v} in the label is replaced by the cruise speed of the hop's band (J105)."""
+    v = air_speed_kmh(km, P)
+    return Leg("A", label.replace("{v}", f"{v:g}"), air_overhead_min(P, v) + km / v * 60, km,
+               pod_kwh=P["air_hover_kwh"] + P["air_climb_transition_kwh"] + km * air_kwh_per_km(km, P))
 
 
 def _ground_options(a_lat, a_lon, b_lat, b_lon, a_guideway, b_guideway, P, a_name, b_name,
@@ -398,14 +540,20 @@ def _ground_options(a_lat, a_lon, b_lat, b_lon, a_guideway, b_guideway, P, a_nam
                else f"City streets to the high-speed road port ({a_name})")
     straight = gc_km(a_lat, a_lon, b_lat, b_lon, P["earth_radius_km"])
     road = straight * P["route_factor"]
+    if P.get("use_road_km", False):
+        found, km = road_km_between(a_lat, a_lon, b_lat, b_lon)
+        if found and km is None:          # no land route (water) on the real road map
+            return []
+        if found:
+            road = km
     opts = []
     if road <= P["road_max_km"]:
         opts.append([leg_road(road, P, f"City streets, {x} to {y}")])
     if P["trunk_min_km"] <= road <= P["trunk_max_km"]:
-        opts.append([leg_trunk(road, P, f"Grid trunk at 250 km/h, {x} to {y}")])
+        opts.append([leg_trunk(road, P, f"Grid trunk at {P['trunk_speed_kmh']:g} km/h, {x} to {y}")])
     if a_guideway and b_guideway and P["hs_min_km"] <= road <= P["hs_max_km"]:
         opts.append([leg_streets(P, streets),
-                     leg_hs(road, P, f"High-speed road on the pod's own maglev at 550 km/h, {x} to {y}")])
+                     leg_hs(road, P, f"High-speed road on the pod's own maglev at {P['hs_speed_kmh']:g} km/h, {x} to {y}")])
     return opts
 
 
@@ -420,23 +568,35 @@ def access_legs(place, hub, P, ports, outbound=True):
     Returns the legs in travel order, or None if the hub cannot be reached.
     Air mode is used only if it saves at least air_min_saving_min or there is no
     ground way; a rural place flies to a high-speed road port within air range.
+    Where there is no land link (a strait with no bridge or tunnel, data/links.csv) and
+    the hub is within air range, the pod flies it.
+    From a sea-platform Gate, a leg whose straight line (from the platform) is within air
+    range is always flown, platform to door; longer legs use the causeway road (J96).
     """
     R = P["earth_radius_km"]
     tlat, tlon = hub.terminal_lat, hub.terminal_lon
+    if hub.sea_platform and not hub.air_hop_access:
+        d_platform = gc_km(place.lat, place.lon, hub.lat, hub.lon, R)
+        if d_platform <= P["air_max_km"]:
+            x, y = (place.name, hub.name) if outbound else (hub.name, place.name)
+            legs = [leg_air(d_platform, P, f"Pod air hop at {{v}} km/h from the sea platform, {x} to {y}")]
+            return legs
+    linked = land_linked(place.landmass, hub.landmass)
     ground = []
-    if not hub.air_hop_access:            # a hub reached only by air has no ground way
+    if not hub.air_hop_access and linked:   # no ground way to an air-only hub or across open water
         ground = _ground_options(place.lat, place.lon, tlat, tlon,
                                  place.guideway, hub.guideway, P, place.name, hub.name,
                                  inbound=not outbound)
     air = []
     straight = gc_km(place.lat, place.lon, tlat, tlon, R)
-    if hub.air_hop_access and straight <= P["air_max_km"]:
+    if (hub.air_hop_access or not linked) and straight <= P["air_max_km"]:
         x, y = (place.name, hub.name) if outbound else (hub.name, place.name)
-        air.append([leg_air(straight, P, f"Pod air hop at 250 km/h, {x} to {y}")])
+        over = " over the strait" if not linked and not hub.air_hop_access else ""
+        air.append([leg_air(straight, P, f"Pod air hop at {{v}} km/h{over}, {x} to {y}")])
     if place.rural:
         for port in ports:
             d_air = gc_km(place.lat, place.lon, port.lat, port.lon, R)
-            if d_air > P["air_max_km"]:
+            if d_air > P["air_max_km"] or not land_linked(port.landmass, hub.landmass):
                 continue
             onward = _ground_options(port.lat, port.lon, tlat, tlon, True, hub.guideway,
                                      P, port.name, hub.name, inbound=not outbound)
@@ -445,7 +605,7 @@ def access_legs(place, hub, P, ports, outbound=True):
             best = _fastest(onward)
             if best:
                 x, y = (place.name, port.name) if outbound else (port.name, place.name)
-                air.append([leg_air(d_air, P, f"Pod air hop at 250 km/h, {x} to {y}")] + best)
+                air.append([leg_air(d_air, P, f"Pod air hop at {{v}} km/h, {x} to {y}")] + best)
     g, a = _fastest(ground), _fastest(air)
     if a and (g is None or sum(l.minutes for l in g) - sum(l.minutes for l in a) >= P["air_min_saving_min"]):
         chosen = a
@@ -507,8 +667,9 @@ def departure_handling(hub, P):
                P["airport_departure_min"])
 
 
-def arrival_handling(hub, P):
-    if hub.is_gate and hub.air_hop_access:
+def arrival_handling(hub, P, flown_ashore=False):
+    """flown_ashore: the pod leaves a sea-platform Gate by air hop, so there is no spur back to a terminal."""
+    if hub.is_gate and (hub.air_hop_access or (hub.sea_platform and flown_ashore)):
         return Leg("ARR", f"Platform arrival at {hub.name}: runway landing, taxi to the stand, into a waiting pod",
                    P["platform_arrival_min"])
     if hub.is_gate:
@@ -528,15 +689,26 @@ def build_flight_chain(origin, dest, route, hubs, P, ports, pair_id=""):
     arr = access_legs(dest, b, P, ports, outbound=False)
     if dep is None or arr is None:
         return None
-    km, straight = flight_km(route, hubs, P)
-    how = {"gc": "great circle", "long_way": "the long way round",
-           "waypoints": "by the listed sea waypoints", "factor": "ocean/polar route"}[route.routing]
+    sea = hx5_sea_route(a, b, P) if route.vehicle == "HX5" and P.get("hx5_sea_routing") else None
+    flags = []
+    if sea is not None:
+        km, sub, wps = sea
+        how = (f"Mach 5 over oceans and poles only, {sub:,.0f} km over land subsonic" if sub >= 0.5
+               else "Mach 5 over oceans and poles only")
+    else:
+        km, straight = flight_km(route, hubs, P)
+        sub, wps = route.subsonic_km, None
+        how = {"gc": "great circle", "long_way": "the long way round",
+               "waypoints": "by the listed sea waypoints", "factor": "ocean/polar route"}[route.routing]
+        if route.vehicle == "HX5" and P.get("hx5_sea_routing"):
+            flags.append("HX-5 route not in the sea-route table")
     fl = flight_leg(route.vehicle, km, P,
                     f"{VEHICLE_NAMES[route.vehicle]} {a.name} to {b.name}, {km:,.0f} km ({how})",
-                    subsonic_km=route.subsonic_km, extra_min=route.extra_min,
+                    subsonic_km=sub, extra_min=route.extra_min,
                     land_fraction=route.land_fraction)
-    legs = [leg_door(P)] + dep + [departure_handling(a, P), fl, arrival_handling(b, P)] + arr
-    flags = []
+    fl.path = wps
+    flown_ashore = b.sea_platform and bool(arr) and arr[0].mode == "A"
+    legs = [leg_door(P)] + dep + [departure_handling(a, P), fl, arrival_handling(b, P, flown_ashore)] + arr
     if route.extra_min:
         flags.append(f"+{route.extra_min:.0f} min launch corridor over land")
     if route.vehicle == "SP1" and km > P["sp1_long_break_km"]:
@@ -553,8 +725,10 @@ def build_ground_chains(origin, dest, P, ports, pair_id=""):
     if straight * P["route_factor"] > P["hs_max_km"]:
         return []
     chains = []
-    ground = _ground_options(origin.lat, origin.lon, dest.lat, dest.lon,
-                             origin.guideway, dest.guideway, P, origin.name, dest.name)
+    ground = []
+    if land_linked(origin.landmass, dest.landmass):
+        ground = _ground_options(origin.lat, origin.lon, dest.lat, dest.lon,
+                                 origin.guideway, dest.guideway, P, origin.name, dest.name)
     for opt in ground:   # add city streets at the far end of a high-speed road leg
         if any(l.mode == "H" for l in opt):
             opt.append(leg_streets(P, f"City streets from the high-speed road port ({dest.name})"))
@@ -562,7 +736,7 @@ def build_ground_chains(origin, dest, P, ports, pair_id=""):
     if g:
         chains.append(Chain(pair_id, "pod_ground", "ROAD", [leg_door(P)] + g))
     if straight <= P["air_max_km"]:
-        a = [leg_air(straight, P, f"Pod air hop at 250 km/h, {origin.name} to {dest.name}")]
+        a = [leg_air(straight, P, f"Pod air hop at {{v}} km/h, {origin.name} to {dest.name}")]
         if g is None or sum(l.minutes for l in g) - a[0].minutes >= P["air_min_saving_min"]:
             chains.append(Chain(pair_id, "pod_air", "AIR", [leg_door(P)] + a))
     return chains
@@ -572,9 +746,13 @@ def build_qsa_chains(origin, dest, hubs, P, ports, pair_id=""):
     """Supersonic chains between the airports that each end reaches fastest."""
     R = P["earth_radius_km"]
     airports = [h for h in hubs.values() if h.kind in ("hx_hub", "airport")]
+    # Only airports each end can reach at all can carry a chain; finding them first keeps the
+    # search fast with hundreds of airports (same result as trying every pair).
+    from_ok = [a for a in airports if access_legs(origin, a, P, ports, outbound=True) is not None]
+    to_ok = [b for b in airports if access_legs(dest, b, P, ports, outbound=False) is not None]
     best = None
-    for a in airports:
-        for b in airports:
+    for a in from_ok:
+        for b in to_ok:
             if a.id == b.id:
                 continue
             d = gc_km(a.lat, a.lon, b.lat, b.lon, R)
@@ -635,6 +813,28 @@ class PairResult:
     default: Chain
 
 
+def auto_hx5_routes(pair_id, origin, dest, hubs, listed, P):
+    """J108: every HX-5 hub within hx5_auto_option_radius_km of each end becomes an HX-5 option, unless the pair
+    already lists that hub pair. The flight follows the sea-route table like every HX-5 leg."""
+    rad = P.get("hx5_auto_option_radius_km")
+    if not rad:
+        return []
+    R = P["earth_radius_km"]
+    have = {(r.from_hub, r.to_hub) for r in listed if r.vehicle == "HX5"}
+    hx = [h for h in hubs.values() if h.kind == "hx_hub"]
+    near_o = [h for h in hx if gc_km(origin.lat, origin.lon, h.lat, h.lon, R) <= rad]
+    near_d = [h for h in hx if gc_km(dest.lat, dest.lon, h.lat, h.lon, R) <= rad]
+    return [Route(pair_id, f"hx5_auto_{a.id}_{b.id}", "HX5", a.id, b.id, "factor", [], None, 0.0, 0.0, None, "[S]",
+                  "J108: automatic option (every HX-5 hub within the radius of each end)")
+            for a in near_o for b in near_d if a.id != b.id and (a.id, b.id) not in have]
+
+
+def hx5_fallback(result):
+    """The fastest HX-5-only chain of a pair (J108), or None."""
+    hx = [c for c in result.chains if c.vehicle == "HX5"]
+    return min(hx, key=lambda c: c.minutes) if hx else None
+
+
 def run_model(P=None, occupants=None, pairs=None, hubs=None, routes=None):
     P = P or load_params()
     occupants = occupants or P["pod_occupants"]
@@ -644,6 +844,7 @@ def run_model(P=None, occupants=None, pairs=None, hubs=None, routes=None):
     results = []
     for p in pairs:
         rs = [r for r in routes if r.pair_id == p.id]
+        rs += auto_hx5_routes(p.id, p.origin, p.dest, hubs, rs, P)
         chains = build_chains(p.origin, p.dest, hubs, rs, P, p.id)
         straight = gc_km(p.origin.lat, p.origin.lon, p.dest.lat, p.dest.lon, P["earth_radius_km"])
         results.append(PairResult(p, straight, chains,

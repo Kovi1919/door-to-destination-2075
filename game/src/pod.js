@@ -9,7 +9,7 @@
 // (Duo 4.2 x 1.90 x 1.45 m, Five 5.5 x 2.05 x 1.55 m, Lounge 7.2 x 2.10 x 1.60 m).
 // The hull is one parametric surface S(u, theta): u runs nose (0) to tail (1), theta round the section.
 import * as THREE from 'three';
-import { V3, std, basic, clamp, lerp, smooth, seg, makeCanvas, canvasTex } from './util.js';
+import { V3, std, basic, clamp, lerp, smooth, smoother, seg, makeCanvas, canvasTex, holo } from './util.js';
 const lit = (hex, k) => { const m = basic(hex); m.color.multiplyScalar(k); return m; };   // a light source, brighter than any painted surface
 
 function GB() { return { p: [], n: [], t: [], ix: [] }; }
@@ -156,7 +156,7 @@ export function podMaterials(env) {
     glass: e(new THREE.MeshStandardMaterial({ color: 0x030609, roughness: .05, metalness: 0, vertexColors: true, transparent: true, depthWrite: false }), .55),
     seat: std(0xf4eee1, .7, 0, { emissive: 0xb9b2a4, emissiveIntensity: .55 }), seatDark: std(0xd9d1c0, .75, 0, { emissive: 0x8d8678, emissiveIntensity: .45 }),
     cabin: std(0x232830, .7, .1), glow: basic(0x8fdcff), tyre: std(0x101214, .9, 0),
-    blue: lit(0x55c3ff, 2.6), red: lit(0xff4132, 2.4), white: lit(0xf2f8ff, 1.8), amber: lit(0xffb65c, 2), seam: std(0x3a4047, .4, .6),
+    blue: lit(0x55c3ff, 2.6), red: lit(0xff4132, 2.4), green: lit(0x3dff8a, 2.2), white: lit(0xf2f8ff, 1.8), amber: lit(0xffb65c, 2), seam: std(0x3a4047, .4, .6),
     rail: e(std(0x050608, .06, .5, { side: THREE.DoubleSide }), 1.5), blade: e(std(0x15191e, .3, .5, { side: THREE.DoubleSide }), .8), arm: e(std(0x1a1e24, .28, .6), 1.0), motor: e(std(0xc4c9cf, .2, .9), 1.1),
     skid: e(std(0x2a3038, .35, .8)), skidGlow: basic(0x9be4ff),
     disc: new THREE.MeshBasicMaterial({ color: 0xcfe2f2, transparent: true, opacity: .12, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
@@ -307,7 +307,7 @@ function rotorKit(spec, S) {
   const solid = [], discs = [], m4 = new THREE.Matrix4(), up = V3(0, 1, 0);
   for (const a of arms) { m4.lookAt(a.tip, a.piv, up).setPosition(a.piv); solid.push(g.arm.clone().applyMatrix4(m4)); m4.makeTranslation(a.tip.x, a.tip.y, a.tip.z); solid.push(g.motor.clone().applyMatrix4(m4));
     for (const h of [LIFT, LIFT + COAX]) discs.push(new THREE.CircleGeometry(R, 20).rotateX(-Math.PI / 2).translate(a.tip.x, a.tip.y + h, a.tip.z)); }
-  const kit = { k, R, armL, arms, rail, hair, seams, arm: g.arm, motor: g.motor, blade: g.blade, disc: new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), door: new THREE.BoxGeometry(RAIL_W * k, .014, armL * 1.08).translate(-RAIL_W * k / 2, 0, armL * .54), solid: mergeGeos([...solid, rail.clone().toNonIndexed()]), discs: mergeGeos(discs) };
+  const kit = { k, R, armL, arms, rail, hair, seams, arm: g.arm, motor: g.motor, blade: g.blade, disc: new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), band: new THREE.CylinderGeometry(.165 * k, .165 * k, .035, 18, 1, true).translate(0, LIFT + COAX / 2 - .03, 0), navLight: new THREE.SphereGeometry(.045, 10, 8).translate(0, LIFT + COAX + .2, 0), door: new THREE.BoxGeometry(RAIL_W * k, .014, armL * 1.08).translate(-RAIL_W * k / 2, 0, armL * .54), solid: mergeGeos([...solid, rail.clone().toNonIndexed()]), discs: mergeGeos(discs) };
   ROTORS.set(spec.name, kit); return kit;
 }
 
@@ -328,10 +328,10 @@ export function makePod(opts = {}) {
   const spec = POD_MODELS[opts.model || 'five'], hi = (opts.detail || 'high') === 'high';
   const M = podMaterials(opts.env), K = podKit(spec, hi), S = K.S;
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const matOf = (k) => k === 'silver' ? (opts.bodyMat || M.silver) : M[k];
+  const matOf = (k) => k === 'silver' ? (opts.bodyMat || M.silver) : M[k], silverMeshes = [];
   for (const k of Object.keys(K.geo)) {
     if (k === 'glass') continue;
-    const m = new THREE.Mesh(K.geo[k], matOf(k)); m.castShadow = !!opts.shadow && (k === 'silver' || k === 'dark'); body.add(m);
+    const m = new THREE.Mesh(K.geo[k], matOf(k)); m.castShadow = !!opts.shadow && (k === 'silver' || k === 'dark'); body.add(m); if (k === 'silver') silverMeshes.push(m);
   }
   const wheels = new THREE.Group(); body.add(wheels);
   for (const k of Object.keys(K.wheels)) wheels.add(new THREE.Mesh(K.wheels[k], M[k]));
@@ -350,37 +350,97 @@ export function makePod(opts = {}) {
       const doorG = new THREE.Group(); doorG.position.set(a.piv.x + a.sx * RAIL_W * RK.k / 2 * 0, a.piv.y + .02, a.piv.z); doorG.quaternion.copy(q0); g.add(doorG);
       const hinge = new THREE.Group(); hinge.position.x = RAIL_W * RK.k / 2 * (a.sz * a.sx > 0 ? -1 : 1) * -1; doorG.add(hinge); const door = new THREE.Mesh(RK.door, M.rail); if (hinge.position.x < 0) door.scale.x = -1; hinge.add(door);
       const head = new THREE.Group(); head.rotation.order = 'YXZ'; g.add(head); const motor = new THREE.Mesh(RK.motor, M.motor); motor.castShadow = !!opts.shadow; head.add(motor);
+      // a blue band on each motor pod lights when the arm's down-lock engages; position lights on the tips: red to port, green to starboard, white strobes at the rear
+      const band = new THREE.Mesh(RK.band, M.blue); band.visible = false; head.add(band);
+      const nav = new THREE.Mesh(RK.navLight, a.sz < 0 ? (a.sx < 0 ? M.red : M.green) : M.white); head.add(nav);
       const rotors = [];
       for (const [h, dir] of [[LIFT, 1], [LIFT + COAX, -1]]) {
         const rg = new THREE.Group(); rg.position.y = h; head.add(rg); const blades = [];
         for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(RK.blade, M.blade); if (dir < 0) b.scale.z = -1; rg.add(b); blades.push(b); }
         const disc = new THREE.Mesh(RK.disc, discMat); disc.position.y = .012; rg.add(disc);
-        rotors.push({ rg, blades, dir: dir * (a.sx * a.sz > 0 ? 1 : -1) });
+        rotors.push({ rg, blades, dir: dir * (a.sx * a.sz > 0 ? 1 : -1), ang: 0 });
       }
-      fans.push({ a, q0, q1, arm, doorG, hinge, head, rotors, dir: new THREE.Vector3() });
+      fans.push({ a, q0, q1, arm, doorG, hinge, head, rotors, band, nav, dir: new THREE.Vector3() });
     }
   }
-  Object.assign(g.userData, { spec, shape: S, body, fans, wheels, fanK: -1, tilt: 0, underglow: ug, maglev: 0 });
-  g.userData.setFans = (k) => {
-    k = clamp(k, 0, 1); if (k === g.userData.fanK) return; g.userData.fanK = k;
-    if (g.userData.maglev < .02) { const w = smooth(seg(k, .05, .3)); wheels.position.y = .26 * w; wheels.visible = w < .97; }
-    const door = smooth(seg(k, 0, .17)) * (1 - smooth(seg(k, .72, .8))), out = smooth(seg(k, .17, .72)), unf = smooth(seg(k, .78, .93)); spinUp = smooth(seg(k, .8, 1));
+  Object.assign(g.userData, { spec, shape: S, body, fans, wheels, fanK: -1, fanMode: 0, tilt: 0, underglow: ug, maglev: 0, gear: 1 });
+  // The two sequences follow the design note (ROOF_ROTOR_DESIGN.md 3.2 and 3.3); they are not mirror images.
+  //  DEPLOY, k 0..1 over about 9 s: rail doors open 110 deg (0-1.5 s) · arms swing 45 deg out and 35 deg up (1.5-6.5 s) ·
+  //    down-locks engage and the blue lock bands light (6.5-7 s) · doors close flush (7-8.5 s) · rotors spin to idle and
+  //    the blades swing out on their pins, locking by centrifugal force at about 15 % speed (7-9 s), lower rotor first.
+  //  STOW, k 1..0 over about 10 s (s = 1 - k): the motors brake the rotors and index each hub at a fold position, turning
+  //    only forwards (0-1.4 s) · fold springs swing the three blades back along the arm like closing a fan (1.3-2.2 s) ·
+  //    doors open (2-3.5 s) · arms swing down into the troughs (3.5-8.5 s) · doors close and latch (8.5-10 s).
+  const TAU3 = Math.PI * 2 / 3, wrapA = (x) => { x = (x + Math.PI) % (Math.PI * 2); return (x < 0 ? x + Math.PI * 2 : x) - Math.PI; };
+  function pose(k, stow, j) {
+    if (!stow) return { door: smooth(seg(k, 0, .167)) * (1 - smooth(seg(k, .778, .944))), out: smoother(seg(k, .167, .722)), lock: k >= .75,
+      spin: smooth(seg(k, .778, 1)), unf: smooth(seg(k, .8 + .02 * j, .88 + .02 * j)), idx: 0 };
+    const s = 1 - k;
+    return { door: smooth(seg(s, .2, .35)) * (1 - smooth(seg(s, .85, 1))), out: 1 - smoother(seg(s, .35, .85)), lock: s < .36,
+      spin: 1 - smooth(seg(s, 0, .1)), unf: 1 - smooth(seg(s, .13 + .015 * j, .21 + .015 * j)), idx: smooth(seg(s, .1, .14)) };
+  }
+  g.userData.setFans = (k, stow = false) => {
+    k = clamp(k, 0, 1); const ud = g.userData, mode = stow ? 1 : 0, prevS = ud.fanMode ? 1 - ud.fanK : -1;
+    if (k === ud.fanK && mode === ud.fanMode) return; ud.fanK = k; ud.fanMode = mode;
+    const P0 = pose(k, stow, 0); spinUp = P0.spin; ud.rotorSpeed = spinUp;
     for (const f of fans) {
-      const on = k > .001; f.arm.visible = f.head.visible = on && out > .002; f.doorG.visible = on && door > .01;
+      const on = k > .001, { door, out } = P0; f.arm.visible = f.head.visible = on && out > .002; f.doorG.visible = on && door > .01;
       f.arm.quaternion.slerpQuaternions(f.q0, f.q1, out); f.dir.set(0, 0, 1).applyQuaternion(f.arm.quaternion);
       f.head.position.copy(f.a.piv).addScaledVector(f.dir, RK.armL);
+      // the mast telescopes: out of the trough the coaxial pair stands at full spacing; going in, the upper rotor slides
+      // down on to the lower one and the motor pod shortens, so the stowed package is about 0.22 m deep (design note 3.3)
+      const mast = smooth(seg(out, .04, .45)); f.head.scale.y = lerp(.4, 1, mast); f.head.position.y -= .16 * (1 - smooth(seg(out, 0, .12)));
       f.hinge.rotation.z = (f.hinge.position.x < 0 ? -1 : 1) * 1.92 * door;                 // the rail door swings 110 degrees inward
-      const fold = Math.atan2(f.dir.z, -f.dir.x);                                          // folded, the blades lie back along the arm
-      for (const r of f.rotors) { if (unf < 1) r.rg.rotation.y = (r.rg.rotation.y % (Math.PI * 2)) * unf; r.blades.forEach((b, i) => { b.rotation.y = lerp(fold + (i - 1) * .09, i * 2.0944, unf); b.rotation.z = -.5 * (1 - unf) * (1 - out); }); }
+      f.band.visible = P0.lock && out > .99;
+      const fold = Math.atan2(f.dir.z, -f.dir.x), slope = Math.asin(clamp(f.dir.y, -1, 1));   // folded, the blades lie back along the arm, at its slope, clipped to it
+      f.rotors.forEach((r, j) => {
+        const P = pose(k, stow, j);
+        // stowing: once the motors have braked, the hub turns on (never backwards) to the next fold position
+        if (stow && 1 - k >= .1) { if (r.to === undefined || prevS < .1) { r.from = r.ang; r.to = Math.ceil(r.ang / TAU3 - 1e-6) * TAU3; } r.ang = lerp(r.from, r.to, P.idx); }
+        else r.to = undefined;
+        r.rg.rotation.y = r.ang * r.dir;
+        const base = r.rg.rotation.y;
+        r.blades.forEach((b, i) => {
+          const t = i * TAU3, f0 = fold - base + (i - 1) * .1;                             // fanned slightly apart when folded
+          b.rotation.y = t + wrapA(f0 - t) * (1 - P.unf);
+          b.position.y = (i - 1) * .024 * (1 - P.unf);                                     // folded blades stack; they never cut through each other
+          b.rotation.z = -Math.atan(Math.tan(slope) / f.head.scale.y) * (1 - P.unf);           // undo the mast's squash so the bundle keeps the arm's slope
+        });
+      });
     }
   };
+  // the wheels: down on the ground, folded up into their fairings once the pod is a few metres up
+  g.userData.setGear = (k) => { k = clamp(k, 0, 1); g.userData.gear = k; if (g.userData.maglev > .02) return; const w = smooth(1 - k); wheels.position.y = .26 * w; wheels.visible = w < .97; };
   g.userData.setTilt = (t) => { g.userData.tilt = t; for (const f of fans) f.head.rotation.x = -clamp(t, 0, 1) * .19; };
   g.userData.setMaglev = (k) => {
     k = clamp(k, 0, 1); if (k === g.userData.maglev) return; g.userData.maglev = k;
     wheels.position.y = .2 * smooth(k); wheels.visible = k < .97; skids.visible = k > .02; ug.scale.setScalar(1 + .25 * k);
   };
-  g.userData.spin = (dt, rate = 30) => { const w = rate * spinUp; if (discMat) discMat.opacity = .13 * smooth(seg(w, 8, 30)); for (const f of fans) for (const r of f.rotors) r.rg.rotation.y += dt * w * r.dir; };
-  g.userData.setFans(0);
+  let strobeT = 0;
+  g.userData.spin = (dt, rate = 30) => {
+    const w = rate * spinUp; if (discMat) discMat.opacity = .13 * smooth(seg(w, 8, 30));
+    strobeT += dt; const flash = strobeT % 1.2 < .08;                                         // the white tip lights strobe once every 1.2 s
+    for (const f of fans) { if (f.a.sz > 0) f.nav.visible = flash; for (const r of f.rotors) { r.ang = (r.ang + dt * w) % (Math.PI * 2); if (r.to === undefined) r.rg.rotation.y = r.ang * r.dir; } }
+  };
+  // Liveries for emergencies: 'medical' (white, blue beacons, MEDICAL sign) and 'priority' (a passenger pod the Hive has
+  // diverted to carry a patient: its own silver, amber beacons). Beacons sit at both ends of each roof rail.
+  if (RK) {
+    const bG = new THREE.BoxGeometry(.07, .05, .22), beacons = new THREE.Group(); beacons.visible = false; body.add(beacons);
+    const bm = [M.blue.clone(), M.red.clone()], am = M.amber;
+    for (const sx of [-1, 1]) for (const s of [RAIL_S[0] + .12, RAIL_S[1] - .12]) { const p = roofAt(S, s / 5.5, RAIL_X * spec.W / 2.05); const b = new THREE.Mesh(bG, bm[0]); b.position.set(sx * p.x, p.y + .045, p.z); b.userData.side = sx * (s < 3 ? 1 : -1); beacons.add(b); }
+    const signs = {}; let livery = 'normal', bt = 0;
+    const whiteMat = M.silver.clone(); whiteMat.color.set(0xf6f7f9); whiteMat.metalness = .35; whiteMat.roughness = .22;
+    g.userData.setLivery = (kind = 'normal') => {
+      livery = kind; for (const m of silverMeshes) m.material = kind === 'medical' ? whiteMat : (opts.bodyMat || M.silver);
+      beacons.visible = kind !== 'normal'; for (const k of Object.keys(signs)) signs[k].visible = false;
+      if (kind !== 'normal') { if (!signs[kind]) { const sp = holo(kind === 'medical' ? ['✚ MEDICAL', 'Hive priority'] : ['PRIORITY', 'patient aboard'], { size: .9, color: kind === 'medical' ? '#ff6b6b' : '#ffc46b', w: 520 }); sp.position.set(0, S.H + 1.15, S.zF + spec.L * .45); body.add(sp); signs[kind] = sp; } signs[kind].visible = true; }
+    };
+    g.userData.tick = (dt) => {                                                            // beacons flash in turn, about 2.5 times a second
+      if (livery === 'normal') return; bt += dt; const ph = Math.floor(bt * 5) % 2;
+      for (const b of beacons.children) { const on = (b.userData.side > 0) === (ph === 0); b.material = livery === 'medical' ? (on ? bm[0] : bm[1]) : am; b.visible = livery === 'medical' || on; }
+    };
+  } else { g.userData.setLivery = () => {}; g.userData.tick = () => {}; }
+  g.userData.setFans(0); g.userData.setGear(1);
   return g;
 }
 

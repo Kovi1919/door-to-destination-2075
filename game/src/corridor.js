@@ -8,19 +8,25 @@
 // magnet skids lift it and the wheels retract; the Hive holds a gap and it moves over into the full-speed lane;
 // near the far port it moves back out, brakes, lowers its wheels and takes the off-ramp towards the Gate or the city.
 // Every other pod on the ramps follows the same path a little earlier or later, and takes a gap of its own.
+// SPACING (bible 14, 26 Nov 2026): the full-speed lane runs at a 2-second headway, one pod about every 306 m at
+// 550 km/h (1,800 pods an hour per lane), with block braking. Close-gap platooning is only a later upgrade, if trials
+// prove it, and is not shown here.
 // Variant 'trunk': the powered grid trunk, a dual carriageway where pods run on wheels at 250 km/h.
 import * as THREE from 'three';
-import { V3, std, basic, box, mesh, clamp, lerp, smooth, seg, mulberry32, makeCanvas, canvasTex, textSprite, addClouds, asset, leafMat, holo } from './util.js';
+import { V3, std, basic, box, mesh, clamp, lerp, smooth, seg, mulberry32, makeCanvas, canvasTex, textSprite, addClouds, asset, leafMat, holo, spring } from './util.js';
+import DATA from '../data/journeys.json';
 import { makePod } from './pod.js';
 import { makeSky, Fleet, HWY, addPad, cityBackdrop, airportBackdrop, touchingPods } from './scenery.js';
 
 const { DECK, ZF, ZS, ZR, RAMP0, RAMP1, MERGE, ZPAD } = HWY;
-const PYL = 32, NSEG = 120, SLOT = 13, NSLOT = 96, WIN = SLOT * NSLOT;
+const HS_KMH = (DATA.speeds && DATA.speeds.hs_kmh) || 550, TRUNK_KMH = (DATA.speeds && DATA.speeds.trunk_kmh) || 250;   // the timing model's speeds
+const PYL = 32, NSEG = 120, SLOT = HS_KMH / 3.6 * 2, NSLOT = 96, WIN = SLOT * NSLOT;   // SLOT: one 2 s headway at 550 km/h, about 306 m
 const T = { LEV: .27, ACC1: .45, MRG1: .5, OUT0: .65, DEC0: .7, DEC1: .84 }, SECS = 32;
 const JX = RAMP0 - 30, PADX = JX - 40, DIAG = Math.hypot(40, ZPAD - ZR), LA = DIAG + (6 - JX);   // entry path: pad -> road -> ramp -> bay at x = 6
-// The Hive's slot plan. The full-speed lane is a stream of 13 m slots. Every sixth slot is kept free near a port for
-// the pods coming up the ramp: ours is slot 0, and the pods queuing on our ramp take the others, in order.
-const OTHERS = [-84, -72, -60, -54, -48, -42, -36, -30, -24, -18, -12, -6, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 72, 84];
+// The Hive's slot plan. The full-speed lane is a stream of slots one 2 s headway long (about 306 m). Near a port the
+// slots next to ours are kept for the pods coming up the ramp: ours is slot 0, and the pods queuing on our ramp take
+// slots -4 to 4, in order; the stream and the pods joining from other ports use the rest.
+const OTHERS = [-4, -3, -2, -1, 1, 2, 3, 4];
 const NEXTRA = 14, NOPP_IN = 42, NOPP_OUT = 20;
 const wrapW = (d) => ((d % WIN) + WIN * 1.5) % WIN - WIN / 2;
 
@@ -58,7 +64,7 @@ export class CorridorScene {
     inst(new THREE.BoxGeometry(PYL * .5, .012, .07), amber, [[DECK + .056, ZS + .62], [DECK + .056, ZS - .62], [DECK + .056, -ZS + .62], [DECK + .056, -ZS - .62]]); // speed-up / slow-down lanes: amber
     inst(new THREE.BoxGeometry(6, .012, .16), white, [[DECK + .03, (ZF + ZS) / 2, -8], [DECK + .03, (ZF + ZS) / 2, 8], [DECK + .03, -(ZF + ZS) / 2, -8], [DECK + .03, -(ZF + ZS) / 2, 8]]);   // dashed lane lines
     inst(new THREE.BoxGeometry(PYL, .012, .14), white, [[DECK + .03, 7.15], [DECK + .03, -7.15], [DECK + .03, .55], [DECK + .03, -.55]]);
-    inst(new THREE.BoxGeometry(1.1, .012, 1.5), basic(0x3f4954), [[DECK + .053, ZF, 0], [DECK + .053, ZS, 0], [DECK + .053, -ZF, 0], [DECK + .053, -ZS, 0], [DECK + .053, ZF, 16], [DECK + .053, ZS, 16], [DECK + .053, -ZF, 16], [DECK + .053, -ZS, 16]]);   // stator segments: they make the speed readable
+    inst(new THREE.BoxGeometry(.55, .014, 2.1), std(0x7d8a98, .3, .85, { envMap: env }), [[DECK + .053, ZF, 0], [DECK + .053, ZS, 0], [DECK + .053, -ZF, 0], [DECK + .053, -ZS, 0], [DECK + .053, ZF, 16], [DECK + .053, ZS, 16], [DECK + .053, -ZF, 16], [DECK + .053, -ZS, 16]]);   // stator segments: slim metal coil plates across each lane, every 16 m; they make the speed readable
     inst(new THREE.BoxGeometry(PYL, .8, .4), conc, [[DECK + .4, 0]]);                                                          // central barrier
     inst(new THREE.BoxGeometry(PYL, .08, .1), steel, [[DECK + .84, 0]]);
     inst(new THREE.BoxGeometry(PYL, 1.3, .05), std(0x9fc4dd, .1, .5, { transparent: true, opacity: .3 }), [[DECK + 1.5, 0]]); inst(new THREE.BoxGeometry(PYL, .06, .08), steel, [[DECK + 2.17, 0]]);   // glass screen between the two directions
@@ -105,7 +111,7 @@ export class CorridorScene {
       box(7, 5.5, 5, std(0xe8eef5, .45, .3, { envMap: env }), dir * (RAMP0 - 8), 2.75, ZR + 8, g, true); box(7.4, .3, 5.4, gm, dir * (RAMP0 - 8), 5.65, ZR + 8, g); box(5, 1.6, .1, basic(0x9fd8f5), dir * (RAMP0 - 8), 3.4, ZR + 5.45, g);   // port control cabin
       const sign = textSprite(dir > 0 ? ['High-speed road · on-ramp', 'speed-up lane · lift-off at 50 km/h · wheels up'] : ['Off-ramp', 'slow-down lane · wheels down · road mode'], { size: 2.6, accent: '#9b8cff', w: 900 });
       sign.position.set(dir * -40, DECK + 6.5, ZR + 4); g.add(sign);
-      { const hs = holo(dir > 0 ? ['550', 'full-speed lane ahead'] : ['50', 'wheels down · road mode'], { size: 3.4, color: dir > 0 ? '#b9a8ff' : '#ffd27a', w: 520 }); hs.position.set(dir * 30, DECK + 6.2, ZR); g.add(hs); }
+      { const hs = holo(dir > 0 ? [String(HS_KMH), 'full-speed lane ahead'] : ['50', 'wheels down · road mode'], { size: 3.4, color: dir > 0 ? '#b9a8ff' : '#ffd27a', w: 520 }); hs.position.set(dir * 30, DECK + 6.2, ZR); g.add(hs); }
       return g;
     };
     this.port = mkPort(1); this.port2 = mkPort(-1);
@@ -115,16 +121,19 @@ export class CorridorScene {
     this.pod = makePod({ model: 'five', env, detail: 'high', shadow: true }); S.add(this.pod);
     // Pods that join from another port (kind +1) or leave for one (kind -1) while we watch. Each runs the same speed
     // profile as ours and has a slot of its own; a candidate is kept only if it never comes near any other pod.
-    this.vmax = 550; this._path();
-    const rr = mulberry32(3), free = []; for (let k = -NSLOT / 2; k < NSLOT / 2; k++) if (k % 6 && Math.abs(k) > 1) free.push(k);   // the slots either side of ours stay empty, so nothing is close when we move over
+    this.vmax = HS_KMH; this._path();
+    const rr = mulberry32(3), free = []; for (let k = -NSLOT / 2; k < NSLOT / 2; k++) if (Math.abs(k) > 4) free.push(k);   // slots -4 to 4 belong to our ramp queue (OTHERS)
     this.extras = [];
     for (let n = 0; n < 400 && this.extras.length < NEXTRA; n++) {
-      const kind = this.extras.length % 2 ? -1 : 1, k = kind > 0 ? 1 + Math.floor(rr() * 44) : -9 - Math.floor(rr() * 38), p0 = +(.5 + rr() * .13).toFixed(3), e = [kind, k, p0];
-      if (k % 6 === 0 || this.extras.some((x) => x[1] === k) || !this._fits(e)) continue; this.extras.push(e);
+      const kind = this.extras.length % 2 ? -1 : 1, k = kind > 0 ? 5 + Math.floor(rr() * 20) : -5 - Math.floor(rr() * 20), p0 = +(.5 + rr() * .13).toFixed(3), e = [kind, k, p0];
+      if (this.extras.some((x) => x[1] === k) || !this._fits(e)) continue; this.extras.push(e);
     }
     const taken = new Set(this.extras.map((e) => e[1])); this.plain = free.filter((k) => !taken.has(k));
     this.oppIn = []; for (let i = 0; i < NOPP_IN; i++) this.oppIn.push((i + .15 + rr() * .4) * (WIN / NOPP_IN)); this.oppOut = []; for (let i = 0; i < NOPP_OUT; i++) this.oppOut.push((i + .15 + rr() * .5) * (WIN / NOPP_OUT));
     this.fleet = new Fleet(env, this.plain.length + this.extras.length + OTHERS.length + NOPP_IN + NOPP_OUT, { seed: 11 }); S.add(this.fleet.group);
+    // the Hive's moving blocks: a short light on both guide lines at every slot boundary of the full-speed lane, travelling
+    // with the stream at 550 km/h, so the 2 s headway (about 306 m) that keeps the pods apart can be seen
+    { const m = basic(0x9fe2ff); m.color.multiplyScalar(1.7); this.blockM = new THREE.InstancedMesh(new THREE.BoxGeometry(5, .03, .1), m, NSLOT * 2); this.blockM.frustumCulled = false; this.blockM.visible = false; S.add(this.blockM); this._bm4 = new THREE.Matrix4(); }
     this.tFleet = new Fleet(env, 46, { wheels: true, seed: 23 }); S.add(this.tFleet.group);
     this.tCars = []; for (let i = 0; i < 46; i++) { const lane = i < 12 ? 0 : i < 22 ? 1 : i < 34 ? 2 : 3, j = i - [0, 12, 22, 34][lane], n = [12, 10, 12, 12][lane]; this.tCars.push({ lane, off: lane === 1 ? (j + .5) * 90 : (j + .15 + rr() * .45) * (900 / n) }); }   // evenly spaced in each lane: no pod catches another
     // ---- scenery streaming past: trees and farmsteads in a repeating tile, hills, wind turbines
@@ -166,18 +175,20 @@ export class CorridorScene {
     this.leg = leg; this.variant = leg.mode === 'T' ? 'trunk' : 'maglev'; this.t = 0; this.camInit = false; this.gx = null; this.info = info;
     const mag = this.variant === 'maglev';
     this.guide.visible = this.port.visible = this.port2.visible = this.fleet.group.visible = mag; this.trunkG.visible = this.tFleet.group.visible = !mag;
-    this.vmax = mag ? 550 : 250;
+    this.vmax = mag ? HS_KMH : TRUNK_KMH;
     this._path();
     this.endX = 4000;                                                  // trunk variant: length of road shown
     this.port.position.x = 0; this.port2.position.x = this.E;
     // what lies behind the start and beyond the end, so the scene joins the ones before and after it
-    const sk = info.startKind || 'pad', ek = info.endKind || 'gate', xs = mag ? RAMP0 - 330 : -260, xe = mag ? this.E - RAMP0 + 290 : this.endX + 240, zr = mag ? ZR : 2.2;
+    const sk = info.startKind || 'pad', ek = info.endKind || 'gate'; this.sk = sk;
+    const xs = mag ? RAMP0 - 330 : -260, xe = mag ? this.E - RAMP0 + 290 : this.endX + 240, zr = mag ? ZR : 2.2;
     this.padG.visible = mag && sk === 'pad'; this.padStart = this.padG.visible;
     this.city.visible = sk === 'city' || ek === 'city'; this.airport.visible = sk === 'gate' || ek === 'gate';
     if (sk === 'city') { this.city.position.set(xs, 0, zr); this.city.rotation.y = Math.PI; } else { this.city.position.set(xe, 0, zr); this.city.rotation.y = 0; }
     if (sk === 'gate') { this.airport.position.set(xs, 0, zr); this.airport.rotation.y = Math.PI; } else { this.airport.position.set(xe, 0, zr); this.airport.rotation.y = 0; }
     this.airport.userData.setName(info.gateName || 'Gate', sk === 'gate' ? 'pods leave the stand for the road' : 'pods drive straight to the stand');
     this.pod.userData.setMaglev(0); this.pod.userData.setFans(0);
+    if (this.variant === 'maglev') { this.x0 = this.state(0, this.padStart).x; this.x1 = this.state(1, this.padStart).x; }   // for the distance still to go
   }
   // the path, in metres per unit of leg progress: crawl in, cruise, crawl out, with speed continuous throughout
   _path() {
@@ -233,7 +244,7 @@ export class CorridorScene {
     const s = this.raw(q, pad), n = this.raw(q + .0012, pad), [y, pitch] = this.groundAt(s.x);
     s.y = y; s.pitch = pitch; s.yaw = -Math.PI / 2 - Math.atan2(n.z - s.z, Math.max(.001, n.x - s.x));
     s.phase = ['Road mode to the port and up the on-ramp · the Hive checks the slot', 'Into the speed-up lane, still on its wheels', 'Speed-up lane · the track’s linear motor accelerates the pod at 0.12 g', 'The Hive holds a gap · moving over to the full-speed lane',
-      'Full-speed lane · 550 km/h on its own maglev', 'Moving over to the slow-down lane', 'Slow-down lane · braking for the off-ramp', 'Touch-down at about 50 km/h · wheels down', 'Road mode · down the off-ramp', 'About 50 km/h: the magnet skids lift the pod · wheels retract'][s.st];
+      `Full-speed lane · ${HS_KMH} km/h on its own maglev`, 'Moving over to the slow-down lane', 'Slow-down lane · braking for the off-ramp', 'Touch-down at about 50 km/h · wheels down', 'Road mode · down the off-ramp', 'About 50 km/h: the magnet skids lift the pod · wheels retract'][s.st];
     return s;
   }
   update(dt, p) {
@@ -241,17 +252,20 @@ export class CorridorScene {
     const mag = this.variant === 'maglev', F = this.fleet;
     let x;
     if (mag) {
-      const st = this.state(p, this.padStart); this.st = st; x = st.x;
+      const st = this.state(p, this.padStart); this.st = st; x = st.x; st.prog = clamp((x - this.x0) / ((this.x1 - this.x0) || 1), 0, 1);
       this.pod.position.set(st.x, st.y + .06 * st.lev, st.z); this.pod.rotation.set(0, st.yaw, 0); if (st.pitch) this.pod.rotateX(st.pitch); this.pod.userData.setMaglev(st.lev);
       const K = this.K, xf = K.xA1 + K.Sc * (p - T.ACC1), dqSlot = SLOT / K.Sc, Y = DECK + .06; let i = 0;
-      // the full-speed lane: a steady stream, one pod to a slot, with gaps the Hive holds for the pods about to join
+      // the full-speed lane: a steady stream at the 2 s headway (about 306 m), one pod to a slot, with the slots the Hive holds for the pods about to join
       for (const k of this.plain) F.put(i++, x + wrapW(xf + k * SLOT - x), Y, ZF);
       for (const e of this.extras) { const s = this._extra(e, p); if (!s || Math.abs(s[0] - x) > WIN / 2) F.hide(i++); else F.put(i++, s[0], Y, s[1]); }   // pods joining from, or leaving for, another port
-      for (const m of OTHERS) { const s = this.state(p + m * dqSlot, false); if (Math.abs(s.x - x) > 900) F.hide(i++); else F.put(i++, s.x, s.y + .06 * s.lev, s.z, s.yaw, s.pitch); }   // the queue on our ramps
+      for (const m of OTHERS) { const s = this.state(p + m * dqSlot, false); if (Math.abs(s.x - x) > 2000) F.hide(i++); else F.put(i++, s.x, s.y + .06 * s.lev, s.z, s.yaw, s.pitch); }   // the queue on our ramps
       const xo = K.xA1 + K.Sc * (p - T.ACC1);                         // the other carriageway runs the other way at full speed
       for (const c of this.oppIn) F.put(i++, x + wrapW(c - xo - x), Y, -ZF, Math.PI / 2);
       for (const c of this.oppOut) F.put(i++, x + wrapW(c - xo - x), Y, -ZS, Math.PI / 2);
       F.commit();
+      { const B = this.blockM, m4 = this._bm4; let n = 0; B.visible = true;
+        for (let k = -NSLOT / 2; k < NSLOT / 2; k++) { const bx = x + wrapW(xf + (k + .5) * SLOT - x); for (const dz of [.62, -.62]) { m4.makeTranslation(bx, DECK + .066, ZF + dz); B.setMatrixAt(n++, m4); } }
+        B.instanceMatrix.needsUpdate = true; }
       const gx = Math.floor((x - 1500) / PYL) * PYL;
       if (gx !== this.gx) {                                            // step the deck along; open the near parapet where the ramps join
         this.gx = gx; this.guide.position.x = gx; const m4 = new THREE.Matrix4(), E = this.E;
@@ -259,9 +273,10 @@ export class CorridorScene {
         this.wallOut.instanceMatrix.needsUpdate = true;
       }
     } else {
-      const acc = seg(p, 0, .25), dec = seg(p, .82, 1), vk = p < .25 ? smooth(acc) : p < .82 ? 1 : 1 - smooth(dec);
+      this.blockM.visible = false;
+      const acc = seg(p, 0, .25), dec = seg(p, .82, 1), vk = p < .25 ? smooth(acc) : p < .82 ? 1 : 1 - smooth(seg(p, .82, .95));
       x = this.endX * (p < .25 ? .1 * acc * acc : p < .82 ? .1 + .8 * seg(p, .25, .82) : .9 + .1 * (1 - Math.pow(1 - dec, 2)));
-      this.st = { v: 40 + (this.vmax - 40) * vk, phase: p < .25 ? 'Leaving the Gate · joining the grid trunk' : p < .82 ? 'Grid trunk · 250 km/h on wheels, powered from the road' : 'Slowing for the city' };
+      this.st = { prog: clamp(x / (this.endX || 1), 0, 1), v: 40 + (this.vmax - 40) * vk, phase: p < .25 ? (this.sk === 'gate' ? 'Leaving the Gate · joining the grid trunk' : 'Through the trunk entrance · joining the grid trunk') : p < .82 ? `Grid trunk · ${TRUNK_KMH} km/h on wheels, powered from the road` : 'Slowing for the city' };
       this.pod.position.set(x, 0, 2.2); this.pod.rotation.set(0, -Math.PI / 2, 0);
       const W2 = 900, w2 = (d) => ((d % W2) + W2 * 1.5) % W2 - W2 / 2, TF = this.tFleet;
       this.tCars.forEach((c, i) => {
@@ -280,8 +295,8 @@ export class CorridorScene {
     const a = this.t * .12, pp = this.pod.position, slow = mag && (p < T.LEV || p > T.DEC1);
     const want = slow ? V3(-9.5, 3.6, 9.5) : mag ? V3(11 * Math.sin(this.t * .2 - 1.0), 8.2 + .4 * Math.sin(a * 1.3), 19 + (ZS - pp.z) * .35) : V3(8.5 * Math.sin(this.t * .2 - 1.0), 3.4, 8.2);
     const look = slow ? V3(1.5, .6, 0) : V3(.8, .7, 0);
-    if (!this.camInit) { this.camOff = want.clone(); this.lookOff = look.clone(); this.camInit = true; }
-    this.camOff.lerp(want, 1 - Math.exp(-dt * 2.2)); this.lookOff.lerp(look, 1 - Math.exp(-dt * 3));
+    if (!this.camInit) { this.camOff = want.clone(); this.lookOff = look.clone(); this.camV = V3(); this.lookV = V3(); this.camInit = true; }
+    spring(this.camOff, this.camV, want, 2.9, dt); spring(this.lookOff, this.lookV, look, 3.8, dt);
     this.camera.position.copy(pp).add(this.camOff); this.camera.lookAt(V3().copy(pp).add(this.lookOff)); this.sky.follow(this.camera);
     this.ground0.position.x = x; this.fields.offset.x = x / 1000;
     this.sunL.position.set(x - 120, 200, 140); this.sunL.target.position.set(x, 0, 0);
@@ -289,6 +304,6 @@ export class CorridorScene {
   telemetry() {
     const s = this.st || {}, mag = this.variant === 'maglev';
     const lane = mag ? ['On-ramp', 'Joining the speed-up lane', 'Speed-up lane', 'Moving over', 'Full-speed lane', 'Moving over', 'Slow-down lane', 'Touch-down', 'Off-ramp', 'Speed-up lane'][s.st ?? 0] : 'Grid trunk';
-    return { speed: s.v || 0, phase: s.phase, lane, lev: mag ? s.lev ?? 0 : 0, maglev: mag };
+    return { speed: s.v || 0, phase: s.phase, lane, lev: mag ? s.lev ?? 0 : 0, maglev: mag, prog: s.prog };
   }
 }

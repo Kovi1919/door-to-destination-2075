@@ -70,7 +70,7 @@ export const MODELS: Record<ModelId, PodModel> = {
 
 export const MODEL_IDS: ModelId[] = ['duo', 'five', 'access', 'lounge'];
 
-/** Largest virtual platoon the shared traffic model forms in a full-speed lane (pods are never coupled). */
+/** Largest virtual platoon in the LATER-UPGRADE option (the baseline is 1: a 2 s headway). Pods are never coupled. */
 export const MAX_PLATOON = 12;
 
 export function maxPlatoonFor(_model: PodModel): number {

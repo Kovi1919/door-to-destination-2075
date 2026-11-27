@@ -15,6 +15,7 @@ import {
   platoonCdAPerPod,
   platoonGap,
   safeGapM,
+  headwaySpacingM,
   halbachDragN,
   halbachLiftFraction,
 } from '../simulation/physics';
@@ -129,7 +130,7 @@ describe('adopted spec figures', () => {
   });
 });
 
-describe('multi-lane maglev highway: individual pods on their own maglev, virtual platoons (J35)', () => {
+describe('multi-lane maglev highway: individual pods on their own maglev; virtual platoons as the later upgrade (J35)', () => {
   const p = paramsForModel(DEFAULT_PARAMS, 'five');
   const v = kmhToMps(550);
 
@@ -160,7 +161,7 @@ describe('multi-lane maglev highway: individual pods on their own maglev, virtua
     expect(safeGapM({ ...p, reactionTimeS: 0.2 }, v).gapM).toBeCloseTo(32.6, 1);
   });
 
-  it('a 12-pod virtual platoon at 6 m gaps costs about 1.63 kWh per pod-km (drag only): over 20 % below solo, 2.4 times the coupled train', () => {
+  it('later upgrade only: a 12-pod virtual platoon at 6 m gaps costs about 1.63 kWh per pod-km (drag only): over 20 % below solo, 2.4 times the coupled train', () => {
     const plat = waysideEnergyPerPodKm(p, v, 12, { includeLosses: false });
     const solo = waysideEnergyPerPodKm(p, v, 1, { includeLosses: false });
     const coupled = waysideEnergyPerPodKm(p, v, 12, { includeLosses: false, formation: 'coupled' });
@@ -190,5 +191,28 @@ describe('multi-lane maglev highway: individual pods on their own maglev, virtua
     const withMag = waysideEnergyPerPodKm({ ...p, guidewayLossN: 0, levitationKWPerT: 0 }, v, 1);
     const dragOnly = waysideEnergyPerPodKm(p, v, 1, { includeLosses: false });
     expect(withMag - dragOnly).toBeCloseTo(0.027, 3);
+  });
+});
+
+describe('J105 (27 Nov 2026): maglev cruise 600 km/h, parity with the timing model', () => {
+  const p = paramsForModel(DEFAULT_PARAMS, 'five');
+  const v = kmhToMps(600);
+
+  it('the default cruise is 600 km/h: solo about 2.54 kWh per pod-km (about 1,520 kW), 333 m at the 2 s headway', () => {
+    expect(DEFAULT_PARAMS.maglevCruiseKmh).toBe(600);
+    const solo = waysideEnergyPerPodKm(p, v, 1);
+    expect(solo).toBeCloseTo(2.54, 1);
+    expect(Math.abs(solo - 2.54)).toBeLessThan(0.02);
+    expect(Math.abs(solo * 600 - 1520) / 1520).toBeLessThan(0.02); // kWh per km x km per h = kW
+    expect(headwaySpacingM(p, v)).toBeCloseTo(333.3, 1);
+  });
+
+  it('later-upgrade platoon: about 1.97 kWh per pod-km at 6 m and 1.56 at 3 m; the equal-braking safe gap is about 5.3 m, so 6 m holds', () => {
+    expect(Math.abs(waysideEnergyPerPodKm(p, v, 12) - 1.97)).toBeLessThan(0.02);
+    expect(Math.abs(waysideEnergyPerPodKm({ ...p, platoonGapM: 3, reactionTimeS: 0.003, gapMarginM: 1 }, v, 12) - 1.56)).toBeLessThan(0.02); // 3 m needs a very fast brake command
+    const sg = safeGapM(p, v);
+    expect(sg.equalBraking).toBe(true);
+    expect(sg.gapM).toBeCloseTo(5.33, 1);
+    expect(platoonGap(p, v)).toBe(6);
   });
 });

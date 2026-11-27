@@ -12,14 +12,14 @@ In 2075 one booking chains three kinds of travel:
 - a **three-mode personal pod**, which can:
   - **drive** on roads;
   - **fly** on retractable roof rotors. Eight open rotors in four coaxial pairs sit on four arms that fold away into two flush roof rails;
-  - **ride the high-speed road on its own built-in maglev.** Halbach skids under the floor lift it on a multi-lane maglev highway at 550 km/h, with a merge lane, a full-speed lane and an exit lane;
+  - **ride the high-speed road on its own built-in maglev.** Halbach skids under the floor lift it on a multi-lane maglev highway at 600 km/h, with a merge lane, a full-speed lane and an exit lane;
 - a **hypersonic airliner or spaceplane** for the long leg;
 - a **pod** waiting at the other end.
 
-All of it is coordinated by **the Hive**: one shared, real-time model that every vehicle and controller reads and writes, with humans in charge. Every part is tracked by a trusted **digital thread** from factory to recycling. Today the far side of the planet takes 17–40 hours door to door. In 2075 it takes **about 3 to 5 hours**:
+All of it is coordinated by **the Hive**: one shared, real-time model that every vehicle and controller reads and writes, with humans in charge. Every part is tracked by a trusted **digital thread** from factory to recycling. Today the far side of the planet takes 18–40 hours door to door. In 2075 it takes **about 2¼ to 5 hours**:
 
-- **The median** of 12 very distant city pairs falls from 31 h 25 to **3 h 24**.
-- **A village in Őrség, Hungary → Singapore** falls from 17 h 04 to **3 h 14** by spaceplane, or 5 h 11 by hypersonic airliner.
+- **The median** of 12 very distant city pairs falls from 31 h 25 to **3 h 07**.
+- **Csorvás, a small town in Hungary → Singapore** falls from 18 h 28 to **3 h 05** by spaceplane, or 4 h 45 by hypersonic airliner from Sofia (Mach 5 only over oceans and the poles).
 
 These figures come from the timing model in this repository.
 
@@ -30,7 +30,7 @@ These figures come from the timing model in this repository.
 | Folder | What it is | How to run it |
 |---|---|---|
 | [`timing-model/`](timing-model/) | Recomputes all 12 city-pair trips (2026 against 2075), energy per passenger and the chart above, from open data and stated assumptions. It is the single source of truth for the entry's times: the papers quote its output, and all 51 validation checks pass. It found 2 slips in our first published figures, and both are corrected. | `python run.py`; for a minute-by-minute trip, `python run.py --pair 1`; tests: `python -m unittest discover -s tests` |
-| [`twin/`](twin/) | **AERO X-75 digital twin.** A browser simulator of the three-mode pod, with physics, energy charts and fault injection:<br>• **Road** to the pad.<br>• **Air:** Hive clearance, roof rotors out, vertical climb, cruise, landing, rotors stowed.<br>• **High-speed road:** up the port ramp, lift-off on its own maglev, merge lane, a platoon in the full-speed lane, exit lane. | Open `twin/dist-single/index.html`; or `npm install` then `npm run dev`; tests: `npm test` |
+| [`twin/`](twin/) | **AERO X-75 digital twin.** A browser simulator of the three-mode pod, with physics, energy charts and fault injection:<br>• **Road** to the pad.<br>• **Air:** Hive clearance, roof rotors out, vertical climb, cruise, landing, rotors stowed.<br>• **High-speed road:** up the port ramp, lift-off on its own maglev, merge lane, the full-speed lane at a 2 s headway (about 300 m; close-gap platooning only as a later upgrade), exit lane. | Open `twin/dist-single/index.html`; or `npm install` then `npm run dev`; tests: `npm test` |
 | [`game/`](game/) | **Globe Journey.** Pick any start and any destination among 55 places on every continent, or one of six stations in orbit, then play the 2075 trip as one ride from door to door: from the house to the garden pad, air mode to the highway, a multi-lane maglev highway with a speed-up lane and a full-speed lane in dense traffic (550 km/h, individual pods), a runway Gate, an HX-5 or SP-1 arc over a day-and-night globe with the aircraft seen in flight, or a station trip. The six stations fly in one ring over the equator, 500 km up, and any airport reaches them in one SP-1/O spaceplane flight with no change of aircraft. Earth trips end on the highway and the city streets at the destination door. Every Earth time comes from the timing model. The earlier road-only game is in `game/legacy/`. | Open `game/dist/door-to-destination-globe.html` (works from disk) or `game/index.html`; tests: `node game/tests/run_tests.mjs` |
 | [`docs/papers/`](docs/papers/) | The four white papers (PDF) | Read |
 

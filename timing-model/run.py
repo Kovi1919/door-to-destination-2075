@@ -5,7 +5,7 @@
     python run.py --pair 1 --option hx5_trieste   one particular chain
     python run.py --occupants 2        share each pod between 2 people instead of 4
     python run.py --list               list the pairs
-    python run.py --maglev-energy solo  each pod alone in the lane (no drafting)
+    python run.py --maglev-energy platoon  LATER upgrade: close-gap platoon (default: solo, 2 s headway)
 
 Standard library only; matplotlib is optional (for the PNG chart).
 """
@@ -44,9 +44,10 @@ def fmt_check(c):
         return tm.hm(c["model"]), tm.hm(c["published"]), f"{c['diff']:+.1f} min"
     if c["unit"] == "kWh/km":
         return f"{c['model']:.3f} kWh/km", f"{c['published']:g} kWh/km", f"{c['diff']:+.3f}"
+    u = c["unit"]   # kWh, m or pods/h: each check is shown in its own unit
     if c["published"] < 1000:
-        return f"{c['model']:,.1f} kWh", f"{c['published']:,.1f} kWh", f"{c['diff']:+,.1f} kWh"
-    return f"{c['model']:,.0f} kWh", f"{c['published']:,.0f} kWh", f"{c['diff']:+,.0f} kWh"
+        return f"{c['model']:,.1f} {u}", f"{c['published']:,.1f} {u}", f"{c['diff']:+,.1f} {u}"
+    return f"{c['model']:,.0f} {u}", f"{c['published']:,.0f} {u}", f"{c['diff']:+,.0f} {u}"
 
 
 def mwh(kwh):
@@ -63,7 +64,8 @@ FIELDS = ["id", "pair", "straight_km", "t2026_min", "t2026_hm", "t2026_published
           "t2075_fastest_min", "t2075_fastest_hm", "t2075_published_min", "speedup_x",
           "fastest_vehicle", "fastest_chain", "fastest_energy_mwh_per_pax",
           "fastest_energy_upper_mwh_per_pax", "default_min", "default_hm", "default_vehicle",
-          "default_chain", "default_energy_mwh_per_pax", "flags"]
+          "default_chain", "default_energy_mwh_per_pax", "flags",
+          "hx5_fallback_min", "hx5_fallback_hm", "hx5_fallback_option", "hx5_fallback_chain"]
 
 
 def result_rows(results, occ):
@@ -84,6 +86,9 @@ def result_rows(results, occ):
             default_chain=d.summary,
             default_energy_mwh_per_pax=round(d.energy_per_pax_kwh(occ) / 1000, 2),
             flags="; ".join(f.flags)))
+        fb = tm.hx5_fallback(r)
+        rows[-1].update(hx5_fallback_min=round(fb.minutes, 1) if fb else "", hx5_fallback_hm=tm.hm(fb.minutes) if fb else "",
+                        hx5_fallback_option=fb.option if fb else "", hx5_fallback_chain=fb.summary if fb else "")
     return rows
 
 
@@ -118,11 +123,17 @@ def markdown(results, rows, checks, occ):
               f"2075 energy-rule default {tm.hm(med75d)}.", ""]
     L += ["SP-1 seat energy: up to about 156 MWh; about 166 MWh on the longest way round "
           "(pairs 3 and 4), where the seat-km figure is above the full-flight figure.", "",
-          "Leg codes: Door = pod at the door; R = city streets; T = grid trunk (250 km/h); "
-          "A = pod air hop (250 km/h); H = high-speed road on the pod's own maglev (550 km/h); "
+          "Leg codes: Door = pod at the door; R = city streets; T = grid trunk (300 km/h); "
+          "A = pod air hop (250 km/h, or 350 km/h for 60-105 km hops); H = high-speed road on the pod's own maglev (600 km/h); "
           "dep / arr = airport or spaceport handling; HX-5 = Mach 5 airliner; SP-1 = spaceplane. "
           "Each leg is shown rounded; the total is the sum before rounding.", "",
-          "## Check against the reference figures", "",
+          "## HX-5-only fallback per pair (J108)", "",
+          "The fastest chain if only the HX-5 hypersonic airliner flies, from every HX-5 hub within "
+          "900 km of each end (automatic options) and the listed ones.", "",
+          "| # | Pair | HX-5 fallback | Chain |", "|---|---|---:|---|"]
+    for r, row in zip(results, rows):
+        L.append(f"| {row['id']} | {row['pair']} | {row['hx5_fallback_hm'] or '—'} | {row['hx5_fallback_chain'] or 'no HX-5 chain'} |")
+    L += ["", "## Check against the reference figures", "",
           "The reference is the project bible, section 4 (2026-11-25), which quotes this model: the model "
           "is the single source of truth for times and energy, and the papers use its figures. "
           f"PASS = within ±{validation.TOLERANCE_MIN:g} min (energy within "
@@ -199,8 +210,12 @@ def show_pair(r, occ, option=None):
             print_itinerary(r, r.default, occ, "2075, energy-rule default (what the Hive offers first)")
         else:
             print("\n(The fastest chain is also the energy-rule default.)")
-    print("\nEvery chain the model built:")
-    for c in sorted(r.chains, key=lambda c: c.minutes):
+    auto = [c for c in r.chains if c.option.startswith("hx5_auto_")]
+    shown = [c for c in r.chains if not c.option.startswith("hx5_auto_")]
+    shown += sorted(auto, key=lambda c: c.minutes)[:3] + [c for c in auto if c is r.fastest or c is r.default]
+    shown = list({id(c): c for c in shown}.values())
+    print(f"\nEvery listed chain, plus the 3 fastest of the {len(auto)} automatic HX-5 options (J108):")
+    for c in sorted(shown, key=lambda c: c.minutes):
         tag = []
         if c is r.fastest:
             tag.append("fastest")
@@ -226,7 +241,7 @@ def main(argv=None):
     ap.add_argument("--no-chart", action="store_true", help="skip the PNG chart")
     ap.add_argument("--list", action="store_true", help="list the city pairs")
     ap.add_argument("--maglev-energy", choices=["solo", "platoon"],
-                    help="high-speed road energy: each pod alone, or pods a few metres apart (virtual platoon)")
+                    help="high-speed road energy: solo (baseline, 2 s headway) or platoon (later close-gap upgrade, if trials prove it)")
     args = ap.parse_args(argv)
 
     P = tm.load_params()

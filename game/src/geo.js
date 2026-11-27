@@ -1,5 +1,7 @@
-// Simplified coastlines, drawn for this game by hand from general geography (about 1-2 degrees
-// accuracy; good enough for a dot-matrix globe, not for navigation). [lon, lat] pairs.
+// The land: Natural Earth 1:50m (public domain, naturalearthdata.com), simplified to about 8 km, in data/coast.json
+// (written by tools/land_routes.py). The hand-drawn outlines below are kept only for the big lakes (LAKES).
+import COAST from '../data/coast.json';
+// Older hand-drawn coastlines (about 1-2 degrees), no longer used for the land; [lon, lat] pairs.
 const LAND = {
   northAmerica: [[-168, 66], [-162, 70], [-156, 71.3], [-141, 69.6], [-128, 70], [-117, 69], [-108, 68.5], [-97, 68], [-90, 68.5], [-84, 69.5], [-81, 67.5],
     [-78, 64.2], [-73, 62.3], [-65, 60], [-62, 58], [-60, 55], [-56, 52], [-59, 48.5], [-64, 48.5], [-66, 45], [-70, 43.5], [-70.5, 41.8], [-74, 40.6],
@@ -111,7 +113,7 @@ function prep(poly) {
   for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   return { poly, x0, x1, y0, y1 };
 }
-const LANDP = Object.values(LAND).map(prep), LAKEP = Object.values(LAKES).map(prep);
+const LANDP = COAST.rings.map(prep), LAKEP = Object.values(LAKES).map(prep);
 function inPoly(P, x, y) {
   if (x < P.x0 || x > P.x1 || y < P.y0 || y > P.y1) return false;
   const p = P.poly; let c = false;
@@ -128,7 +130,9 @@ function buildMask() {
   const c = document.createElement('canvas'); c.width = MW; c.height = MH; const x = c.getContext('2d', { willReadFrequently: true });
   const px = (lon) => (lon + 180) / 360 * MW, py = (lat) => (90 - lat) / 180 * MH;
   const draw = (polys, fill) => { x.fillStyle = fill; for (const P of polys) { x.beginPath(); P.poly.forEach(([lon, lat], i) => (i ? x.lineTo(px(lon), py(lat)) : x.moveTo(px(lon), py(lat)))); x.closePath(); x.fill(); } };
-  x.fillStyle = '#000'; x.fillRect(0, 0, MW, MH); draw(LANDP, '#fff'); draw(LAKEP, '#000');
+  x.fillStyle = '#000'; x.fillRect(0, 0, MW, MH);
+  x.fillStyle = '#fff'; x.beginPath(); for (const P of LANDP) { P.poly.forEach(([lon, lat], i) => (i ? x.lineTo(px(lon), py(lat)) : x.moveTo(px(lon), py(lat)))); x.closePath(); } x.fill('evenodd');   // rings and their holes (the Caspian) at once
+  draw(LAKEP, '#000');
   x.fillStyle = '#fff'; for (const s of ISLANDS) { x.beginPath(); x.ellipse(px(s.lon), py(s.lat), Math.max(1.2, s.r / Math.cos(s.lat * Math.PI / 180) / 360 * MW), Math.max(1.2, s.r / 180 * MH), 0, 0, 7); x.fill(); }
   const d = x.getImageData(0, 0, MW, MH).data; MASK = new Uint8Array(MW * MH); for (let i = 0; i < MASK.length; i++) MASK[i] = d[i * 4] > 127 ? 1 : 0;
 }
@@ -142,8 +146,8 @@ export function isLand(lat, lon) {
 }
 export function isLandExact(lat, lon) {
   if (LAKEP.some((P) => inPoly(P, lon, lat))) return false;
-  if (LANDP.some((P) => inPoly(P, lon, lat))) return true;
+  let n = 0; for (const P of LANDP) if (inPoly(P, lon, lat)) n++; if (n % 2 === 1) return true;   // even-odd over the rings
   for (const s of ISLANDS) if (Math.hypot(lat - s.lat, (lon - s.lon) * Math.cos(lat * Math.PI / 180)) < s.r) return true;
   return false;
 }
-export const COASTS = Object.values(LAND);
+export const COASTS = COAST.rings;

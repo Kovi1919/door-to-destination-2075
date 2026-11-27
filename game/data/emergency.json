@@ -1,0 +1,595 @@
+{
+ "_about": "Emergencies (concept 2075, simulated). Air hops timed by timing_model.leg_air with the emergency sprint (450 km/h in a cleared corridor, hot standby) [P]; other steps tagged [F]/[P]/[S]. 2026 figures sourced where marked, else estimates.",
+ "air_overhead_min": 2.393,
+ "sprint_kmh": 450,
+ "normal_kmh": 250,
+ "sprint_source": "Assumption [P]: a medical pod in its cleared priority corridor flies at 450 km/h, about what today's fastest compound rotorcraft have flown (Eurocopter X3 472 km/h, 2013; Sikorsky X2 463 km/h, 2010). Ordinary pod hops stay at 250 km/h (timing model).",
+ "pickup_note": "Pick-up times are built from today's measured on-scene parts; see each CARE step's parts and today's figure",
+ "sources": {
+  "nhs_aqi": "NHS England, Ambulance Quality Indicators statistical notes 2025 (england.nhs.uk/statistics)",
+  "las": "London Ambulance Service, response times 1 April 2025 - 31 March 2026",
+  "aed_drones": "Schierbeck S. et al., Lancet Digital Health 2023: AED drones in western Sweden (Karolinska Institutet press release, 23 Nov 2023)",
+  "icd": "ICD programming review, PMC4237300: VF detection usually set at 9-12 s",
+  "esc_stemi": "ESC 2017 STEMI guideline: open the artery within 90 min of first medical contact (120 min at most)"
+ },
+ "scenarios": [
+  {
+   "id": "heart_csorvas",
+   "title": "Heart attack in Csorvás",
+   "person": "Ilona, 74",
+   "condition": "heart attack (STEMI)",
+   "place": {
+    "name": "Csorvás, Hungary",
+    "lat": 46.6348,
+    "lon": 20.8336,
+    "where": "in her garden"
+   },
+   "hospital": {
+    "name": "Gyula heart centre",
+    "lat": 46.6432,
+    "lon": 21.2717,
+    "what": "Békés County Central Hospital · the cath lab team is waiting",
+    "source": "Invasive cardiology unit, Pándy Kálmán site, Gyula: round-the-clock stenting for heart attacks (core.ac.uk/download/154885554.pdf); second cath lab April 2025 (infostart.hu)",
+    "road_km": 36
+   },
+   "vitals": {
+    "hr": 112,
+    "bp": "92/60",
+    "spo2": 93,
+    "temp": 36.6,
+    "flag": "ST elevation · heart attack"
+   },
+   "responder": "medical pod",
+   "standby": "district medical pad",
+   "drone": false,
+   "steps": [
+    {
+     "mode": "SOS",
+     "label": "Ilona feels a crushing chest pain in the garden. Her implant reads the heart attack and calls for help",
+     "min": 0.25,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "The 2075 implant reads a continuous ECG together with blood markers (troponin, potassium): ST elevation with the chest-pain pattern of heart rate and blood pressure is confirmed in about 15 s, and the alarm goes out at once"
+    },
+    {
+     "mode": "SOS",
+     "label": "The Hive sends the nearest medical pod and clears its way",
+     "min": 0.033,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "The Hive picks the nearest suitable pod and clears its corridor in about 2 s: other pods hold or step aside"
+    },
+    {
+     "mode": "SOS",
+     "label": "The medical pod at the district pad lifts with its paramedic aboard",
+     "min": 0.083,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "Medical pods wait on hot standby: paramedic aboard, doors shut, rotors out and turning; it lifts in about 5 s"
+    },
+    {
+     "mode": "A",
+     "label": "Medical pod air hop, 6 km from the district medical pad to the garden pad, in a cleared priority corridor",
+     "min": 3.193,
+     "km": 6.0,
+     "pod_kwh": 45.86
+    },
+    {
+     "mode": "CARE",
+     "label": "Garden pad to the door; the paramedic gives aspirin, the implant's ECG is already at the hospital; stretcher into the ambulance module",
+     "min": 3.302,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[C]",
+     "source": "the sum of the parts below, from today's measured on-scene times",
+     "parts": [
+      {
+       "step": "drive_up",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m up the drive from the garden pad at 9 km/h"
+      },
+      {
+       "step": "reach",
+       "min": 0.3,
+       "tag": "[C/F]",
+       "source": "Out of the pod and about 10 m to the patient. Today: median 1.25 min from the ambulance stopping to the crew reaching a patient below the third floor (patient access interval, PubMed 16036822)"
+      },
+      {
+       "step": "no_ecg",
+       "min": 0.0,
+       "tag": "[P]",
+       "source": "No ECG on scene: the implant sent it 3 min ago. Today the first 12-lead ECG takes a median 4-6 min after arrival (rural US, PMC10830062; Queensland Ambulance STEMI report 2019-20)"
+      },
+      {
+       "step": "aspirin",
+       "min": 1.0,
+       "tag": "[S]",
+       "source": "Check, aspirin, oxygen; the drip and the other drugs are given in the pod on the way"
+      },
+      {
+       "step": "stretcher",
+       "min": 1.5,
+       "tag": "[S]",
+       "source": "On to the stretcher, about 10 m to the pod, locked into the ambulance module. For scale: taking a patient out of an ambulance at hospital averages 59 s (time-motion study, Prehospital and Disaster Medicine)"
+      },
+      {
+       "step": "drive_back",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m back to the pad at 9 km/h"
+      }
+     ],
+     "today": "median 14-16 min on scene for a suspected heart attack today (US statewide, PMC8475668; rural US, PMC10830062); goal 15 min",
+     "today_short": "14-16 min (median)"
+    },
+    {
+     "mode": "A",
+     "label": "Air hop to the Gyula heart centre, 33 km (36 km by road), straight on to the hospital pad",
+     "min": 6.854,
+     "km": 33.5,
+     "pod_kwh": 166.21
+    },
+    {
+     "mode": "HAND",
+     "label": "Hospital pad to the cath lab: the team has her ECG and records from the implant and is ready",
+     "min": 10.0,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[S]",
+     "source": "Pad to catheter with the team pre-alerted by the implant 30 minutes earlier"
+    }
+   ],
+   "end": "catheter in the artery",
+   "y2026": {
+    "min": 143,
+    "estimate": false,
+    "who": "patient",
+    "route": "999 call to catheter insertion for a heart attack, England mean, July 2025 (NHS England Ambulance Quality Indicators)",
+    "parts": [
+     [
+      "waiting for the ambulance",
+      35.2
+     ],
+     [
+      "on scene, the drive to hospital, into the cath lab",
+      107.8
+     ]
+    ],
+    "note": "Category 2 mean response 35 min 11 s (England, April 2024-March 2025); the clock starts at the 999 call, not at the first symptom"
+   },
+   "total_min": 23.71,
+   "pod_kwh": 212.1
+  },
+  {
+   "id": "arrest_london",
+   "title": "Cardiac arrest in a London garden",
+   "person": "David, 52",
+   "condition": "cardiac arrest (ventricular fibrillation)",
+   "place": {
+    "name": "London, back garden",
+    "lat": 51.585,
+    "lon": -0.019,
+    "where": "gardening behind his house"
+   },
+   "hospital": {
+    "name": "London heart attack centre",
+    "lat": 51.556,
+    "lon": -0.035,
+    "what": "the cardiac arrest team is waiting"
+   },
+   "vitals": {
+    "hr": 0,
+    "bp": "—",
+    "spo2": 0,
+    "temp": 36.8,
+    "flag": "ventricular fibrillation · no pulse"
+   },
+   "responder": "medical pod",
+   "standby": "district medical pad",
+   "drone": true,
+   "drone_note": "An AED drone lands beside him about 2 min after the collapse and a first-aider nearby, called by her implant, gives the first shock; his heart restarts in the pod after the third. In western Sweden today, AED drones beat the ambulance in 67% of cases, by a median 3 min 14 s (Schierbeck et al., Lancet Digital Health 2023)",
+   "steps": [
+    {
+     "mode": "SOS",
+     "label": "David collapses. His implant sees ventricular fibrillation and no pulse",
+     "min": 0.167,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[F/P]",
+     "source": "Implanted defibrillators detect ventricular fibrillation in about 9-12 s as programmed today (review of ICD programming, PMC4237300); the UII uses the same rule"
+    },
+    {
+     "mode": "SOS",
+     "label": "The Hive sends an AED drone, the nearest medical pod and the two first-aiders closest to him",
+     "min": 0.033,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "The Hive picks the nearest suitable pod and clears its corridor in about 2 s: other pods hold or step aside"
+    },
+    {
+     "mode": "SOS",
+     "label": "The medical pod lifts from the district pad with its paramedic aboard",
+     "min": 0.083,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "Medical pods wait on hot standby: paramedic aboard, doors shut, rotors out and turning; it lifts in about 5 s"
+    },
+    {
+     "mode": "A",
+     "label": "Medical pod air hop, 3 km, in a cleared priority corridor; the AED drone is already there",
+     "min": 2.793,
+     "km": 3.0,
+     "pod_kwh": 32.71
+    },
+    {
+     "mode": "CARE",
+     "label": "Garden pad to the door; a second shock and adrenaline, the chest-compression machine goes on; stretcher into the ambulance module, CPR still running",
+     "min": 4.302,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[C]",
+     "source": "the sum of the parts below, from today's measured on-scene times",
+     "parts": [
+      {
+       "step": "drive_up",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m up the drive from the garden pad at 9 km/h"
+      },
+      {
+       "step": "reach",
+       "min": 0.3,
+       "tag": "[C/F]",
+       "source": "Out of the pod and about 10 m to the patient. Today: median 1.25 min from the ambulance stopping to the crew reaching a patient below the third floor (patient access interval, PubMed 16036822)"
+      },
+      {
+       "step": "shock_cpr",
+       "min": 2.0,
+       "tag": "[S]",
+       "source": "The rhythm is still fibrillation after the drone's shock: a second shock and adrenaline, the airway, then the chest-compression machine goes on and the crew loads and goes with CPR running, as programmes that take shock-resistant cardiac arrest to the cath lab under machine CPR do today. The usual alternative is to stay and resuscitate: median 13-15 min on scene (Korea nationwide, PMC11464506; Miami, PMC6289556)"
+      },
+      {
+       "step": "stretcher",
+       "min": 1.5,
+       "tag": "[S]",
+       "source": "On to the stretcher, about 10 m to the pod, locked into the ambulance module. For scale: taking a patient out of an ambulance at hospital averages 59 s (time-motion study, Prehospital and Disaster Medicine)"
+      },
+      {
+       "step": "drive_back",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m back to the pad at 9 km/h"
+      }
+     ],
+     "today": "median 13-15 min on scene for a cardiac arrest today (Korea nationwide, PMC11464506; Miami, PMC6289556)",
+     "today_short": "13-15 min (median)"
+    },
+    {
+     "mode": "A",
+     "label": "Air hop to the heart attack centre, 3.4 km; the machine keeps up CPR and a third shock in the pod restarts his heart",
+     "min": 2.847,
+     "km": 3.4,
+     "pod_kwh": 34.5
+    },
+    {
+     "mode": "HAND",
+     "label": "Hospital pad to the cath lab with the arrest team",
+     "min": 5.0,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[S]",
+     "source": "Team waiting at the pad"
+    }
+   ],
+   "end": "in the cath lab",
+   "first_shock_min": 2.2,
+   "y2026": {
+    "min": 36,
+    "estimate": true,
+    "who": "patient",
+    "route": "estimate: first ambulance 6 min 57 s after the 999 call (London mean, 2025/26), 14 min on scene (the measured median for cardiac arrests) and about 15 min to hospital",
+    "parts": [
+     [
+      "waiting for the ambulance",
+      6.95
+     ],
+     [
+      "resuscitation on scene",
+      14
+     ],
+     [
+      "the drive to hospital",
+      15.05
+     ]
+    ],
+    "note": "The response time and the scene time are measured figures; the drive is this game's estimate"
+   },
+   "total_min": 15.22,
+   "pod_kwh": 67.2
+  },
+  {
+   "id": "bleed_silverton",
+   "title": "Farm accident in the outback",
+   "person": "Jack, 41",
+   "condition": "heavy bleeding (haemorrhagic shock)",
+   "place": {
+    "name": "Silverton, outback New South Wales",
+    "lat": -31.8847,
+    "lon": 141.2234,
+    "where": "in the machine shed"
+   },
+   "hospital": {
+    "name": "Broken Hill hospital",
+    "lat": -31.9539,
+    "lon": 141.4539,
+    "what": "the trauma team and blood are ready"
+   },
+   "vitals": {
+    "hr": 128,
+    "bp": "84/52",
+    "spo2": 95,
+    "temp": 36.1,
+    "flag": "heart rate up, pressure falling · shock"
+   },
+   "responder": "medical pod",
+   "standby": "hospital pad, Broken Hill",
+   "drone": false,
+   "steps": [
+    {
+     "mode": "SOS",
+     "label": "A cutting blade slips. Jack's implant sees his pressure fall and his pulse race",
+     "min": 0.25,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "Heart rate rising and blood pressure falling together, with blood lactate: the implant flags shock in about 15 s"
+    },
+    {
+     "mode": "SOS",
+     "label": "The Hive sends the medical pod from the hospital pad at Broken Hill",
+     "min": 0.033,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "The Hive picks the nearest suitable pod and clears its corridor in about 2 s: other pods hold or step aside"
+    },
+    {
+     "mode": "SOS",
+     "label": "Paramedic aboard, blood from the hospital's fridge in the module",
+     "min": 0.083,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "Medical pods wait on hot standby: paramedic aboard, doors shut, rotors out and turning; it lifts in about 5 s"
+    },
+    {
+     "mode": "A",
+     "label": "Medical pod air hop, 23 km over the outback",
+     "min": 5.47,
+     "km": 23.1,
+     "pod_kwh": 120.7
+    },
+    {
+     "mode": "CARE",
+     "label": "Pad to the shed door; tourniquet and a dressing stop the bleeding; stretcher into the ambulance module, blood runs in on the way",
+     "min": 3.302,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[C]",
+     "source": "the sum of the parts below, from today's measured on-scene times",
+     "parts": [
+      {
+       "step": "drive_up",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m up the drive from the garden pad at 9 km/h"
+      },
+      {
+       "step": "reach",
+       "min": 0.3,
+       "tag": "[C/F]",
+       "source": "Out of the pod and about 10 m to the patient. Today: median 1.25 min from the ambulance stopping to the crew reaching a patient below the third floor (patient access interval, PubMed 16036822)"
+      },
+      {
+       "step": "tourniquet",
+       "min": 1.0,
+       "tag": "[S]",
+       "source": "Tourniquet and a haemostatic dressing; the transfusion starts in the pod. Today's trauma target is 5 min on scene (STAB-5) or 10 min ('platinum ten minutes')"
+      },
+      {
+       "step": "stretcher",
+       "min": 1.5,
+       "tag": "[S]",
+       "source": "On to the stretcher, about 10 m to the pod, locked into the ambulance module. For scale: taking a patient out of an ambulance at hospital averages 59 s (time-motion study, Prehospital and Disaster Medicine)"
+      },
+      {
+       "step": "drive_back",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m back to the pad at 9 km/h"
+      }
+     ],
+     "today": "target 5-10 min on scene for bleeding trauma today (STAB-5; 'platinum ten minutes')",
+     "today_short": "5-10 min (target)"
+    },
+    {
+     "mode": "A",
+     "label": "Air hop back to Broken Hill hospital, 23 km",
+     "min": 5.47,
+     "km": 23.1,
+     "pod_kwh": 120.7
+    },
+    {
+     "mode": "HAND",
+     "label": "Hospital pad to the trauma bay",
+     "min": 3.0,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[S]",
+     "source": "Team at the pad"
+    }
+   ],
+   "end": "in the trauma bay",
+   "y2026": {
+    "min": 62,
+    "estimate": true,
+    "who": "patient",
+    "route": "estimate: a road ambulance from Broken Hill, 25 km each way, and 20 min on scene (London stabbings today: median 19 min on scene with an enhanced care team, 30 min without; Cowley et al. 2019)",
+    "parts": [
+     [
+      "waiting for the ambulance",
+      22
+     ],
+     [
+      "on scene",
+      20
+     ],
+     [
+      "the drive to hospital",
+      20
+     ]
+    ],
+    "note": "For remote places far from any town, retrieval today can take many hours (Western Australia audit, rrh.org.au 5979)"
+   },
+   "total_min": 17.61,
+   "pod_kwh": 241.4
+  },
+  {
+   "id": "sepsis_ollantaytambo",
+   "title": "A child with sepsis",
+   "person": "Sofía, 6, with her mother",
+   "condition": "sepsis (septic shock)",
+   "place": {
+    "name": "Ollantaytambo, Sacred Valley, Peru",
+    "lat": -13.2588,
+    "lon": -72.2633,
+    "where": "in the family's house"
+   },
+   "hospital": {
+    "name": "Cusco children's hospital",
+    "lat": -13.532,
+    "lon": -71.9675,
+    "what": "the children's intensive care team is waiting"
+   },
+   "vitals": {
+    "hr": 152,
+    "bp": "78/44",
+    "spo2": 94,
+    "temp": 40.1,
+    "flag": "fever, fast pulse, falling pressure · sepsis"
+   },
+   "responder": "nearest free pod",
+   "standby": "in the air, 2 km away",
+   "drone": false,
+   "steps": [
+    {
+     "mode": "SOS",
+     "label": "Sofía's fever climbs and her pressure falls. Her implant raises the sepsis alarm",
+     "min": 0.5,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "Fever, a fast heart rate, falling blood pressure and rising lactate: the implant flags sepsis in about 30 s"
+    },
+    {
+     "mode": "SOS",
+     "label": "The nearest pod is an empty passenger pod 2 km away; the Hive diverts it, a children's doctor joins by video",
+     "min": 0.033,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "The Hive picks the nearest suitable pod and clears its corridor in about 2 s: other pods hold or step aside"
+    },
+    {
+     "mode": "SOS",
+     "label": "The pod leaves its job and turns towards the village",
+     "min": 0.1,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[P]",
+     "source": "The nearest empty passenger pod is taken off its job; it is already in the air"
+    },
+    {
+     "mode": "A",
+     "label": "Diverted pod air hop, 2 km, to the family's garden pad",
+     "min": 2.659,
+     "km": 2.0,
+     "pod_kwh": 28.33
+    },
+    {
+     "mode": "CARE",
+     "label": "Garden pad to the door; her mother carries Sofía in; the doctor watches her implant readings on the way",
+     "min": 1.002,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[C]",
+     "source": "the sum of the parts below, from today's measured on-scene times",
+     "parts": [
+      {
+       "step": "drive_up",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m up the drive from the garden pad at 9 km/h"
+      },
+      {
+       "step": "carry_in",
+       "min": 0.5,
+       "tag": "[S]",
+       "source": "Her mother carries Sofía in and straps in beside her; no stretcher"
+      },
+      {
+       "step": "drive_back",
+       "min": 0.251,
+       "tag": "[C]",
+       "source": "38 m back to the pad at 9 km/h"
+      }
+     ],
+     "today": "no ambulance comes today: the family finds transport",
+     "today_short": "no ambulance"
+    },
+    {
+     "mode": "A",
+     "label": "Air hop to Cusco children's hospital, 44 km",
+     "min": 8.276,
+     "km": 44.1,
+     "pod_kwh": 212.93
+    },
+    {
+     "mode": "HAND",
+     "label": "Hospital pad to the children's intensive care unit: antibiotics and fluids",
+     "min": 3.0,
+     "km": 0,
+     "pod_kwh": 0,
+     "tag": "[S]",
+     "source": "Team at the pad"
+    }
+   ],
+   "end": "antibiotics started",
+   "y2026": {
+    "min": 135,
+    "estimate": true,
+    "who": "patient",
+    "route": "estimate: about 30 min for an ambulance, then about 1 h 45 by road to Cusco",
+    "parts": [
+     [
+      "waiting for transport",
+      30
+     ],
+     [
+      "the road to Cusco",
+      105
+     ]
+    ],
+    "note": "The road time is from a map; there is no published response figure for the valley"
+   },
+   "total_min": 15.57,
+   "pod_kwh": 241.3
+  }
+ ]
+}

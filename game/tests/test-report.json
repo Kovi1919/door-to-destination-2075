@@ -1,23 +1,23 @@
 {
-  "date": "2026-11-25T21:22:52.328Z",
+  "date": "2026-11-27T20:54:50.835Z",
   "checks": [
     {
       "name": "12 model pairs: game times equal timing-model/output/results.csv (fastest and Hive default)",
       "ok": true,
-      "detail": "largest difference 0.047 min (the CSV rounds to 0.1 min)"
+      "detail": "largest difference 0.046 min (the CSV rounds to 0.1 min)"
     },
     {
-      "name": "all 2830 Earth trips between 55 places: leg sum equals the chain time the model gave",
+      "name": "all 2970 Earth trips between 55 places: leg sum equals the chain time the model gave",
       "ok": true,
-      "detail": "0 mismatches; 140 pairs have no chain in the model"
+      "detail": "0 mismatches; 0 pairs have no chain in the model"
     },
     {
       "name": "any start, any destination: every place reaches at least 30 others; 2026 is sourced for the model pairs and an estimate elsewhere",
       "ok": true,
       "detail": {
-        "fewest": 37,
+        "fewest": 54,
         "sourced": 24,
-        "estimates": 2806
+        "estimates": 2946
       }
     },
     {
@@ -34,12 +34,12 @@
       }
     },
     {
-      "name": "headline times match the model's results file: Őrség → Singapore 3 h 14 (SP-1) and 5 h 11 (HX-5); London → Sydney 2 h 52",
+      "name": "headline times match the model's results file: Csorvás → Singapore 3 h 05 (SP-1) and 4 h 45 (HX-5); London → Sydney 2 h 34",
       "ok": true,
       "detail": {
-        "orseg_fastest": "3 h 14",
-        "orseg_default": "5 h 11",
-        "london_sydney": "2 h 52"
+        "csorvas_fastest": "3 h 05",
+        "csorvas_default": "4 h 45",
+        "london_sydney": "2 h 34"
       }
     },
     {
@@ -55,80 +55,132 @@
       }
     },
     {
-      "name": "plays end to end: orseg → singapore (fastest)",
+      "name": "plays end to end: csorvas → singapore (fastest)",
       "ok": true,
       "detail": {
-        "clock": "03:13:51",
-        "total": "3 h 14",
-        "scenes": "air corridor hub globe cruise street",
-        "seconds": 20.666
+        "clock": "03:04:41",
+        "total": "3 h 05",
+        "scenes": "air corridor hub globe cruise",
+        "seconds": 20.986
       }
     },
     {
       "name": "plays end to end: london → sydney (fastest)",
       "ok": true,
       "detail": {
-        "clock": "02:51:59",
-        "total": "2 h 52",
+        "clock": "02:34:14",
+        "total": "2 h 34",
         "scenes": "street corridor hub globe cruise",
-        "seconds": 21.301
+        "seconds": 25.326
       }
     },
     {
       "name": "plays end to end: zermatt → ollantaytambo (fastest)",
       "ok": true,
       "detail": {
-        "clock": "04:17:22",
-        "total": "4 h 17",
+        "clock": "04:01:45",
+        "total": "4 h 02",
         "scenes": "air corridor hub globe cruise",
-        "seconds": 24.285
+        "seconds": 24.136
       }
     },
     {
-      "name": "plays end to end: orseg → singapore (default)",
+      "name": "plays end to end: csorvas → singapore (default)",
       "ok": true,
       "detail": {
-        "clock": "05:10:47",
-        "total": "5 h 11",
+        "clock": "04:45:29",
+        "total": "4 h 45",
         "scenes": "air corridor hub globe cruise street",
-        "seconds": 20.723
+        "seconds": 20.409
       }
     },
     {
       "name": "plays end to end: paris → tokyo (fastest)",
       "ok": true,
       "detail": {
-        "clock": "03:45:06",
-        "total": "3 h 45",
+        "clock": "03:36:23",
+        "total": "3 h 36",
         "scenes": "street corridor hub globe cruise",
-        "seconds": 21.782
+        "seconds": 22.889
       }
     },
     {
       "name": "plays end to end: new_york → daedalus (fastest)",
       "ok": true,
       "detail": {
-        "clock": "03:29:04",
-        "total": "3 h 29",
+        "clock": "03:10:40",
+        "total": "3 h 11",
         "scenes": "street corridor hub globe cruise space",
-        "seconds": 11.396
+        "seconds": 13.621
       }
     },
     {
       "name": "plays end to end: nairobi → apollo (fastest)",
       "ok": true,
       "detail": {
-        "clock": "03:53:21",
-        "total": "3 h 53",
-        "scenes": "street corridor hub globe cruise space",
-        "seconds": 15.764
+        "clock": "02:50:55",
+        "total": "2 h 51",
+        "scenes": "street hub globe cruise space",
+        "seconds": 12.849
+      }
+    },
+    {
+      "name": "HX-5 sea route: Mach 5 over sea, subsonic where the route crosses land (Csorvás → Singapore, Hive default)",
+      "ok": true,
+      "detail": {
+        "slowSamples": 10,
+        "fastSamples": 65,
+        "example": {
+          "mode": "HX5",
+          "speed": 953.6167762538125,
+          "sub": "Mach 0.90 · subsonic over land",
+          "phase": "Over land · subsonic at 12 km, 900 km/h · Mach 5 only over sea and the poles",
+          "alt": 12167.477658981119,
+          "prog": 0.14316432357226402
+        }
+      }
+    },
+    {
+      "name": "emergency plays end to end: Heart attack in Csorvás, 23.7 min from the first sign to treatment (2026: 143 min)",
+      "ok": true,
+      "detail": {
+        "clock": "00:23:42",
+        "beats": 5,
+        "airHopsFollowTheModel": true
+      }
+    },
+    {
+      "name": "emergency plays end to end: Cardiac arrest in a London garden, 15.2 min from the first sign to treatment (2026: about 36 min)",
+      "ok": true,
+      "detail": {
+        "clock": "00:15:13",
+        "beats": 5,
+        "airHopsFollowTheModel": true
+      }
+    },
+    {
+      "name": "emergency plays end to end: Farm accident in the outback, 17.6 min from the first sign to treatment (2026: about 62 min)",
+      "ok": true,
+      "detail": {
+        "clock": "00:17:36",
+        "beats": 5,
+        "airHopsFollowTheModel": true
+      }
+    },
+    {
+      "name": "emergency plays end to end: A child with sepsis, 15.6 min from the first sign to treatment (2026: about 135 min)",
+      "ok": true,
+      "detail": {
+        "clock": "00:15:34",
+        "beats": 5,
+        "airHopsFollowTheModel": true
       }
     },
     {
       "name": "no jumps: in every shot of the played journeys the pod and the camera move continuously",
       "ok": true,
       "detail": {
-        "frames": 11650,
+        "frames": 10305,
         "jumps": []
       }
     },
@@ -136,7 +188,7 @@
       "name": "no pod passes through another pod, or through the aircraft, during the played journeys",
       "ok": true,
       "detail": {
-        "frames": 11650,
+        "frames": 10305,
         "overlaps": []
       }
     },
@@ -145,9 +197,46 @@
       "ok": true,
       "detail": {
         "joiningOrLeaving": 14,
-        "podsOnTheHighway": 164,
+        "podsOnTheHighway": 157,
         "overlaps": []
       }
+    },
+    {
+      "name": "distance to go follows the ground covered: unchanged while the pod climbs vertically, zero once it is over the pad; the high-speed on-ramp barely counts",
+      "ok": true,
+      "detail": {
+        "kmA": 20,
+        "kmH": 671,
+        "A_lift": 20,
+        "A_cruise": 10,
+        "A_landing": 0,
+        "H_ramp": 668,
+        "H_mid": 420
+      }
+    },
+    {
+      "name": "camera on the vehicle the travellers are in: aboard at the Gate the aircraft is in view, not the empty pod driving off; on arrival the aircraft until they are in the pod",
+      "ok": true,
+      "detail": [
+        {
+          "mode": "DEP",
+          "dir": "dep",
+          "p": 0.66,
+          "focus": "aircraft",
+          "toAircraftDeg": 6,
+          "toPodDeg": 27.9,
+          "who": "aircraft"
+        },
+        {
+          "mode": "ARR",
+          "dir": "arr",
+          "p": 0.57,
+          "focus": "aircraft",
+          "toAircraftDeg": 3.9,
+          "toPodDeg": 10.6,
+          "who": "aircraft"
+        }
+      ]
     },
     {
       "name": "interface: the speed dial shows a live speed in air, highway, trunk, hypersonic, spaceplane and orbit; height, step, arrival, energy and next step are filled",
@@ -155,10 +244,10 @@
       "detail": {
         "readings": [
           "A 250 km/h, 450 m",
-          "H 550 km/h, 9 m",
-          "T 250 km/h, 0 m",
+          "H 600 km/h, 9 m",
+          "T 300 km/h, 0 m",
           "HX5 5382 km/h, 26 km",
-          "SP1 25912 km/h, 143 km",
+          "SP1 25902 km/h, 143 km",
           "SP1O 27400 km/h, 500 km",
           "DOCK 27400 km/h, 500 km"
         ],
@@ -178,11 +267,11 @@
         "wheelsInAir": false,
         "wheelsOnMaglev": false,
         "stationNight": [
-          "02:04",
+          "01:46",
           0
         ],
         "stationDay": [
-          "11:05",
+          "10:13",
           1
         ]
       }
@@ -192,12 +281,48 @@
       "ok": true,
       "detail": {
         "night": [
-          "02:04",
+          "01:46",
           0
         ],
         "day": [
-          "11:05",
+          "10:13",
           1
+        ]
+      }
+    },
+    {
+      "name": "rotor sequence, frame by frame at real-time pace (60 fps): no arm tip or blade tip jumps (more than 15 cm a frame) outside spin-up, the hubs index forwards only, and the wheels are down within 1.5 m of the pad",
+      "ok": true,
+      "detail": {
+        "maxJumpPerFrameM": 0.109,
+        "at": "stow 0.120",
+        "hubTurnedBackwards": 0,
+        "wheels": [
+          [
+            0.165,
+            0,
+            true
+          ],
+          [
+            0.2,
+            27.4,
+            false
+          ],
+          [
+            0.5,
+            450,
+            false
+          ],
+          [
+            0.85,
+            75,
+            false
+          ],
+          [
+            0.889,
+            0,
+            true
+          ]
         ]
       }
     },
@@ -205,7 +330,7 @@
       "name": "traffic rules during the played journeys: 0 violations",
       "ok": true,
       "detail": {
-        "checks": 6244642,
+        "checks": 6180594,
         "violations": []
       }
     },
@@ -224,6 +349,11 @@
     },
     {
       "name": "no network requests (self-contained build, from disk)",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "control interface: at 1280 × 720, 1600 × 1000 and 1920 × 1080 every panel is inside the window, nothing needs scrolling and no panels overlap (planner sections, journey, emergency)",
       "ok": true,
       "detail": []
     },

@@ -9,8 +9,9 @@
 // 2.0 m/s² or less, and are then flown with a constant-deceleration stopping profile instead of the IDM interaction
 // term, so a late keep-clear decision can no longer demand hard braking.
 import * as THREE from 'three';
-import { V3, std, basic, box, mesh, clamp, lerp, smooth, mulberry32, makeCanvas, canvasTex, KMH, textSprite, addClouds, addPeople, makeWalkers, asset, leafMat, addTowers, addRobots, holo } from './util.js';
+import { V3, std, basic, box, mesh, clamp, lerp, smooth, mulberry32, makeCanvas, canvasTex, KMH, textSprite, addClouds, addPeople, makeWalkers, asset, leafMat, addTowers, addRobots, holo, spring } from './util.js';
 import { makePod } from './pod.js';
+import DATA from '../data/journeys.json';
 import { makeSky, highwayStub } from './scenery.js';
 
 const LIMIT = KMH(50), IDM = { a: 1.4, b: 2.5, s0: 2.5, T: 2.0 };
@@ -18,6 +19,7 @@ const LANE = 1.75, BAY = 3.4, X0 = -160, X1 = 700, JX = 260, Z1 = 90, Z2 = 430;
 const STOP = { E: JX - 9, W: -(JX + 9), N: -9, S: -9 };      // stop lines in each road's own s coordinate
 const BOX = { x0: JX - 4.2, x1: JX + 4.2, z0: -4.2, z1: 4.2 };
 const SIG_CYC = 40;
+const PORT_H = 4.2, PORT_RAMP = 34, PORT_IN = 44, PORT_T0 = 2.2;   // the road-port ramp: height, length, the gate mouth, when the climb starts
 export function sigState(road, t) {
   const c = ((t % SIG_CYC) + SIG_CYC) % SIG_CYC, ew = road === 'E' || road === 'W';
   if (ew) return c < 18 ? 'green' : c < 21 ? 'amber' : 'red';
@@ -127,7 +129,7 @@ export class StreetScene {
     box(1.4, 2.4, .2, std(0x2c3a46, .4, .3), 0, 1.2, -4.05, home);
     box(1.6, .08, .5, basic(0xffd89a), 0, 2.55, -4.2, home);
     for (const sx of [-1, 1]) box(2.6, 1.6, .1, std(0x89a6bd, .1, .6), sx * 3.8, 3.2, -4.05, home);
-    this.homeSign = textSprite(['Home', 'door to destination'], { size: 1.1 }); this.homeSign.position.set(0, 5.6, 11.6); S.add(this.homeSign);
+    this.homeSign = textSprite(['Start', 'door to destination'], { size: 1.1 }); this.homeSign.position.set(0, 5.6, 11.6); S.add(this.homeSign);
     // trees and lamps
     const trunk = std(0x5a4636, .9), leaf = leafMat(0x4f7a46, .85), leaf2 = leafMat(0x6a9150, .85);
     this.lampMats = [];
@@ -403,22 +405,59 @@ export class StreetScene {
   enter(leg, info) {
     this.leg = leg; this.info = info;
     const S = this.self;
+    if (!info.continuing || !info.leaveTo) { this._clearPort(); for (const P of this.parked) P.p.visible = true; }
     if (info.beat === 'arrive') {                                    // through the city to the kerb at the destination door
       if (!info.continuing) this._enterWest();
       S.target = this._pickDoor(Math.max(S.s + 170, 330)); this.wantDepart = false;
       this.door.visible = true; this.door.position.x = S.target; for (const P of this.parked) P.p.visible = Math.abs(P.x - S.target) > 11;
       this._sign(['Destination', info.destName || ''], S.target);
     } else if (info.beat === 'door') {
-      S.phase = 'park'; S.s = 0; S.u = BAY; S.v = 0; S.target = undefined; this.wantDepart = false; this._sign(['Home', info.originName || ''], 0); this.door.visible = false;
+      S.phase = 'park'; S.s = 0; S.u = BAY; S.v = 0; S.target = undefined; S.port = false; this.wantDepart = false; this._sign([info.originName || 'Start', 'door to destination'], 0); this.door.visible = false;
+      if (info.leaveTo) { this._buildPort(info.leaveTo, 170); S.target = 170; }     // straight from the door to the port
     } else if (info.inbound) {                                        // city streets on the way in: the drive carries on into the arrival
       if (!info.continuing) this._enterWest(); S.target = undefined; this.wantDepart = false; this.door.visible = false; this.homeSign.visible = false;
     } else {
       if (S.phase === 'park' || S.s > 560) { S.phase = 'park'; S.s = 0; S.u = BAY; S.v = 0; }
       S.target = undefined; this.wantDepart = true;
+      if (info.leaveTo) {                                             // the drive ends at the port, a short way ahead
+        let px = this.portX !== undefined ? this.portX : Math.min(S.s + 170, X1 - 80);
+        if (px + PORT_IN + 12 > JX - 14 && px - 14 < JX + 14) px = JX + 22;
+        if (this.portX !== px) this._buildPort(info.leaveTo, px); S.target = px;
+      }
     }
     if (!info.follows) { this.camT = 0; this.camInit = false; this.lastPx = undefined; }
   }
   isParked() { return this.self.phase === 'arrive' && this.self.pullT > 7.6; }   // parked, and the travellers have walked to the door
+  // The port where the city drive ends: the pod turns into the kerb-side slip lane, climbs a short ramp and drives in
+  // through a lit gate: the high-speed road port, the grid-trunk entrance or the airport road. The next scene starts
+  // on the other side of that gate, so the trip never jumps from the middle of town to the highway.
+  _buildPort(kind, px) {
+    if (this.portG) { this.scene.remove(this.portG); this.portG.traverse((o) => { o.geometry?.dispose(); if (o.material?.map) o.material.map.dispose(); }); }
+    const G = new THREE.Group(), z = LANE + BAY, H = PORT_H, L = PORT_RAMP, ang = Math.atan2(H, L);
+    const deck = std(0xb9c2cc, .7), rail = std(0x6c7a88, .4, .5), glow = basic(kind === 'T' ? 0xffd166 : kind === 'DEP' ? 0x7fe6ff : 0x9b8cff);
+    const r = box(Math.hypot(L, H), .35, 3.6, deck, px + L / 2, H / 2 - .1, z, G, true, true); r.rotation.z = ang;
+    for (const dz of [-1.9, 1.9]) { const w = box(Math.hypot(L, H), .7, .14, rail, px + L / 2, H / 2 + .35, z + dz, G); w.rotation.z = ang; }
+    box(PORT_IN - L + 6, .5, 4.2, deck, px + (L + PORT_IN + 6) / 2, H - .25, z, G, true, true);              // the level deck to the gate
+    for (let x = px + 8; x < px + PORT_IN; x += 9) { const h = Math.max(.2, Math.min(H, (x - px) / L * H)); box(.6, h, .6, rail, x, h / 2 - .2, z, G, true); }   // pillars
+    const gx = px + PORT_IN - 3;                                                                            // the gate: a portal with a dark mouth
+    const wall = std(0xe6ebf0, .45, .3), glass = std(0x9fc6dc, .08, .5, { transparent: true, opacity: .45 });
+    box(1, 5.2, 5.6, std(0x3c4652, .6, .3), gx + 6, H + 2.6, z, G, true);                                   // back wall (the dark mouth)
+    box(7.5, .5, 7.2, wall, gx + 2.6, H + 5.5, z, G, true);                                                 // roof
+    for (const dz of [-3, 3]) box(6.5, 5.4, .4, wall, gx + 3, H + 2.7, z + dz, G, true);                    // side walls
+    box(14, .12, 5.2, glass, gx - 8, H + 5.1, z, G); for (const dz of [-2.6, 2.6]) for (const dx of [-14, -8, -2]) box(.14, 5.1, .14, rail, gx + dx, H + 2.55, z + dz, G);   // glass canopy on slim posts
+    this.portChev = []; for (let i = 0; i < 7; i++) { const u = (i + .5) / 7, c = box(1.1, .03, 2.2, glow.clone(), px + 3 + u * (L - 4), Math.max(.04, u * H) + .12, z, G); c.rotation.z = ang; this.portChev.push(c); }   // chevrons up the ramp
+    for (const dx of [-4, L * .5, L + 4]) { box(.16, 5, .16, rail, px + dx, 2.5 + Math.max(0, Math.min(H, dx / L * H)), z + 2.4, G, true); box(.9, .12, .3, basic(0xfff1c4), px + dx, 5 + Math.max(0, Math.min(H, dx / L * H)), z + 2.2, G); }
+    box(.25, .25, 5.8, glow, gx - .1, H + 5, z, G); for (const dz of [-2.75, 2.75]) box(.25, 4.6, .25, glow, gx - .1, H + 2.4, z + dz, G);
+    box(.2, 4.6, 5.4, basic(0x05080c), gx + 5.4, H + 2.4, z, G);                                            // inside: dark
+    const lines = kind === 'T' ? ['Grid trunk', `entrance · ${(DATA.speeds && DATA.speeds.trunk_kmh) || 250} km/h`] : kind === 'DEP' ? ['Airport road', 'pods drive straight to the stand'] : ['High-speed road port', `on-ramp to the ${(DATA.speeds && DATA.speeds.hs_kmh) || 550} km/h road`];
+    const sign = textSprite(lines, { size: 1.15 }); sign.position.set(gx + 3, H + 8.2, z + 1); G.add(sign);
+    this.scene.add(G); this.portG = G; this.portX = px; this.portKind = kind;
+    for (const P of this.parked) P.p.visible = !(P.x > px - 12 && P.x < px + PORT_IN + 10);
+  }
+  _clearPort() { if (this.portG) this.portG.visible = false; this.portX = undefined; this.self.port = false; }
+  /** distance along the ramp t seconds after the pod has turned in: 2 m/s² up to 9 m/s */
+  _portRun(t) { t = Math.max(0, t); return t < 4.5 ? t * t : 20.25 + 9 * (t - 4.5); }
+  inPort() { const S = this.self; return !!S.port && S.phase === 'arrive' && this._portRun(S.pullT - PORT_T0) > PORT_IN + 2; }
   _sign(lines, x = 0) { this.scene.remove(this.homeSign); this.homeSign.material.map.dispose(); this.homeSign = textSprite(lines, { size: 1.1 }); this.homeSign.position.set(x, 5.6, 11.6); this.scene.add(this.homeSign); }
   setDaylight(day) {
     const k = clamp(day, 0, 1); this.sky.set(k);
@@ -430,15 +469,23 @@ export class StreetScene {
     this.beatP = p;
     // fixed 60 Hz steps for as much traffic time as this frame covers, whatever the screen's refresh rate
     this.simAcc = Math.min((this.simAcc || 0) + simSeconds, .25);
-    while (this.simAcc >= 1 / 60) { this.step(1 / 60); this.simAcc -= 1 / 60; }
+    while (this.simAcc >= 1 / 60) { for (const A of this.all()) { A.ps = A.s; A.pu = A.u; A.proad = A.road; } this.step(1 / 60); this.simAcc -= 1 / 60; }
+    this.alpha = simSeconds > 0 ? clamp(this.simAcc * 60, 0, 1) : 1;   // draw between the last two steps, so the motion is smooth at any frame rate
     this.tripLogic();
     this.sync(dt, p);
   }
   sync(dt) {
+    const al = this.alpha ?? 1;
     for (const A of this.all()) {
-      const [x, z, h] = place(A.road, A.s, A.u);
+      const ok = A.ps !== undefined && A.proad === A.road && Math.abs(A.s - A.ps) < 5, s = ok ? lerp(A.ps, A.s, al) : A.s, u = ok ? lerp(A.pu, A.u, al) : A.u;
+      const [x, z, h] = place(A.road, s, u);
       if (A.isSelf) {
-        this.pod.position.set(x, 0, z); this.pod.rotation.y = -Math.PI / 2 + (A.phase === 'pull' ? -.08 * Math.sin(Math.PI * A.pullT / 3.2) : 0);
+        this.pod.position.set(x, 0, z); this.pod.rotation.set(0, -Math.PI / 2 + (A.phase === 'pull' ? -.08 * Math.sin(Math.PI * A.pullT / 3.2) : 0), 0);
+        if (A.port && A.phase === 'arrive') {                          // up the ramp and in through the gate
+          const d = this._portRun(A.pullT - PORT_T0), k = clamp(d / PORT_RAMP, 0, 1), y = PORT_H * smooth(k), slope = d < PORT_RAMP ? PORT_H * 6 * k * (1 - k) / PORT_RAMP : 0;
+          this.pod.position.set(x + d, y + .02, z); this.pod.rotateX(-Math.atan(slope)); this.portV = A.pullT > PORT_T0 ? Math.min(9, 2 * Math.max(0, A.pullT - PORT_T0)) : 0;
+          this.pod.visible = d < PORT_IN + 1.5;
+        } else this.pod.visible = true;
       } else { A.mesh.position.set(x, 0, z); A.mesh.rotation.y = h; }
     }
     for (const road of Object.keys(this.lamps)) {
@@ -465,19 +512,25 @@ export class StreetScene {
     // chase camera: a slow dolly along the pod from the kerb side; from the street side as it reaches the door
     const px = this.pod.position.x, pz = this.pod.position.z, S2 = this.self;
     this.camT += dt; this.stub.userData.update(dt, this.camT); this.stub2.userData.update(dt, this.camT + 7);
+    if (this.portG && this.portG.visible && this.portChev) this.portChev.forEach((c, i) => { c.material.opacity = .25 + .75 * Math.max(0, Math.sin(this.camT * 5 - i * .9)); c.material.transparent = true; });
     const orbit = Math.sin(this.camT * .18) * .5, atDoor = this.info?.beat === 'arrive' && (S2.phase === 'arrive' || S2.target - S2.s < 28);
-    const want = this.info?.beat === 'door' ? V3(px + 5.4 + Math.sin(this.camT * .25) * 1.1, 1.9, pz + 4.4)
+    const onPort = S2.port && S2.phase === 'arrive';
+    const want = onPort ? V3(px - 15, 5.6, pz - 15) : this.info?.beat === 'door' && S2.phase === 'park' ? V3(px + 5.4 + Math.sin(this.camT * .25) * 1.1, 1.9, pz + 4.4)
       : atDoor ? V3(px + 7.2, 2.3, pz - 6.4)
       : V3(px + 6.4 * Math.sin(this.camT * .2 - 1.25), 7.4 + orbit * .25, pz + 7.2);     // high enough to see over the pods parked at the kerb
-    const look = atDoor ? V3(px - .6, 1.1, pz + 2.5) : V3(px + .3, .85, pz);
-    if (!this.camInit) { this.camera.position.copy(want); this.lookS = look.clone(); this.camInit = true; }
-    this.camera.position.lerp(want, 1 - Math.exp(-dt * 2.5)); this.camera.position.x += (px - (this.lastPx ?? px)) * .9; this.lastPx = px;
-    this.lookS.lerp(look, 1 - Math.exp(-dt * 6)); this.camera.lookAt(this.lookS); this.sky.follow(this.camera);
+    const look = onPort ? V3(px + 7, .4, pz + 1) : atDoor ? V3(px - .6, 1.1, pz + 2.5) : V3(px + .3, .85, pz);
+    // the camera rides with the pod: its offsets are smoothed, not its position, so the pod never shudders on screen
+    want.y += this.pod.position.y; look.y += this.pod.position.y;
+    const pod = V3(px, this.pod.position.y, pz), wOff = want.sub(pod), lOff = look.sub(pod);
+    if (!this.camInit) { this.camOff = wOff.clone(); this.lookOff = lOff.clone(); this.camV = V3(); this.lookV = V3(); this.camInit = true; }
+    spring(this.camOff, this.camV, wOff, 3.2, dt); spring(this.lookOff, this.lookV, lOff, 6, dt);
+    this.camera.position.copy(pod).add(this.camOff); this.lookS = pod.clone().add(this.lookOff); this.camera.lookAt(this.lookS); this.sky.follow(this.camera);
     this.sunL.position.set(px - 60, 100, pz + 50); this.sunL.target.position.set(px, 0, pz);
   }
   tripLogic() {
     const S = this.self;
-    if (S.target !== undefined && S.phase === 'drive' && S.v < .05 && S.s > S.target - 1.5) { S.phase = 'arrive'; S.pullT = 0; this.trips = (this.trips || 0) + 1; }
+    if (S.target !== undefined && S.phase === 'drive' && S.v < .05 && S.s > S.target - 1.5) { S.phase = 'arrive'; S.pullT = 0; S.port = this.portX !== undefined && Math.abs(S.target - this.portX) < 1; this.trips = (this.trips || 0) + 1; }
+    if (this.info?.beat === 'door' && this.info.leaveTo && S.phase === 'park' && (this.beatP || 0) > .62) this.wantDepart = true;   // everyone is in: off to the port
     // near the east end of the street the pod pulls in at a kerb bay; it never jumps back
     if (S.phase === 'drive' && S.s > 585 && S.target === undefined) S.target = this._pickDoor(660);
   }
@@ -497,6 +550,7 @@ export class StreetScene {
   }
   telemetry() {
     const S = this.self;
-    return { speed: S.v * 3.6, why: S.phase === 'park' ? 'waiting for a safe gap' : S.why || 'free road', violations: this.rules.violations.length, checks: this.rules.checks, signal: sigState('E', this.clock) };
+    const port = S.port && S.phase === 'arrive', pn = { T: 'grid-trunk entrance', DEP: 'airport road' }[this.portKind] || 'high-speed road port';
+    return { speed: port ? (this.portV || 0) * 3.6 : S.v * 3.6, why: port ? (S.pullT < PORT_T0 ? `turning in at the ${pn}` : `up the ramp into the ${pn}`) : S.phase === 'park' ? (this.info?.leaveTo && this.wantDepart ? 'waiting for a safe gap' : 'waiting at the door') : S.why || 'free road', violations: this.rules.violations.length, checks: this.rules.checks, signal: sigState('E', this.clock) };
   }
 }

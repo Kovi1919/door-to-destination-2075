@@ -42,8 +42,13 @@ export const FONT = "Bahnschrift, 'Segoe UI Variable Display', 'Segoe UI', syste
 
 // a crisp text label as a sprite (world-space size); used for airspace layers and scene signs
 export function textSprite(lines, opts = {}) {
-  const { size = 1, color = '#e8f4ff', sub = '#8fb3cc', bg = 'rgba(8,18,32,0.72)', accent = '#4fd8ff', pad = 22, w = 640 } = opts;
+  const { size = 1, color = '#e8f4ff', sub = '#8fb3cc', bg = 'rgba(8,18,32,0.72)', accent = '#4fd8ff', pad = 22 } = opts; let w = opts.w || 640;
   const L = Array.isArray(lines) ? lines : [lines];
+  { // widen the label if a line would be cut off at the right edge
+    const m = document.createElement('canvas').getContext('2d'); let need = 0;
+    L.forEach((s, i) => { m.font = (i === 0 ? '600 40px ' : '400 32px ') + FONT; need = Math.max(need, m.measureText(s).width + 26 + 30); });
+    if (need > w) w = Math.ceil(need / 16) * 16;
+  }
   const h = 64 + (L.length - 1) * 44 + pad;
   const c = makeCanvas(w, h, (x) => {
     x.fillStyle = bg; roundRect(x, 0, 0, w, h, 18); x.fill();
@@ -165,16 +170,29 @@ export function holo(lines, { size = 3, color = '#7fe6ff', w = 640 } = {}) {
 }
 /** A few travellers who can walk. put(i, x, y, z, t) places one, with a small step bob; hide(i) takes one away (aboard, or indoors); commit() uploads. */
 export function makeWalkers(parent, n, seed = 7) {
-  const r = mulberry32(seed), body = new THREE.InstancedMesh(asset('person1'), new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true }), n), head = new THREE.InstancedMesh(asset('head'), new THREE.MeshStandardMaterial({ color: 0xe6c3a0, roughness: .8, vertexColors: true }), n);
+  // Each traveller turns to face the way they walk and steps through a walk cycle (Blender poses: stride, passing,
+  // the other stride, passing), paced by the distance walked; standing still, they stand.
+  const r = mulberry32(seed), mat = new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true });
+  const poses = ['walkA', 'person0', 'walkB'].map((k) => new THREE.InstancedMesh(asset(k), mat, n)), head = new THREE.InstancedMesh(asset('head'), new THREE.MeshStandardMaterial({ color: 0xe6c3a0, roughness: .8, vertexColors: true }), n);
   const bag = new THREE.InstancedMesh(new THREE.BoxGeometry(.3, .42, .2), new THREE.MeshStandardMaterial({ color: 0x39434d, roughness: .6 }), n);
-  const m4 = new THREE.Matrix4(), z4 = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color(), cols = [0x2f4b6e, 0x8c3b3b, 0x3b6e4f, 0x6b5b8c, 0xc08a3e, 0xd9d2c4, 0x1f6f8b], small = [];
-  for (let i = 0; i < n; i++) { body.setColorAt(i, c.setHex(cols[Math.floor(r() * cols.length)]).multiplyScalar(1.5)); small.push(i === n - 1 && n > 2 ? .72 : 1); for (const im of [body, head, bag]) im.setMatrixAt(i, z4); }   // the last of three or more is a child
-  for (const im of [body, head, bag]) { im.castShadow = true; im.frustumCulled = false; parent.add(im); }
+  const all = [...poses, head, bag], m4 = new THREE.Matrix4(), z4 = new THREE.Matrix4().makeScale(0, 0, 0), c = new THREE.Color(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const cols = [0x2f4b6e, 0x8c3b3b, 0x3b6e4f, 0x6b5b8c, 0xc08a3e, 0xd9d2c4, 0x1f6f8b], small = [], st = [];
+  for (let i = 0; i < n; i++) { c.setHex(cols[Math.floor(r() * cols.length)]).multiplyScalar(1.5); for (const p of poses) p.setColorAt(i, c); small.push(i === n - 1 && n > 2 ? .72 : 1); st.push({ x: NaN, z: NaN, yaw: 0, d: 0, still: 1 }); for (const im of all) im.setMatrixAt(i, z4); }   // the last of three or more is a child
+  for (const im of all) { im.castShadow = true; im.frustumCulled = false; parent.add(im); }
   return {
     n,
-    put(i, x, y, z, t = 0) { const k = small[i], bob = Math.abs(Math.sin(t * 7 + i * 1.7)) * .05; m4.makeScale(k, k, k).setPosition(x, y + .85 * k + bob, z); body.setMatrixAt(i, m4); m4.makeScale(k, k, k).setPosition(x, y + 1.68 * k + bob, z); head.setMatrixAt(i, m4); m4.makeTranslation(x + .34, y + .5 * k + bob, z); bag.setMatrixAt(i, k < 1 ? z4 : m4); },
-    hide(i) { for (const im of [body, head, bag]) im.setMatrixAt(i, z4); },
-    commit() { for (const im of [body, head, bag]) im.instanceMatrix.needsUpdate = true; },
+    put(i, x, y, z, t = 0) {
+      const k = small[i], s = st[i], dx = x - s.x, dz = z - s.z, step = Number.isNaN(dx) ? 0 : Math.hypot(dx, dz);
+      if (step > .004 && step < 3) { const want = Math.atan2(dx, dz); let dy = want - s.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.yaw += dy * Math.min(1, .35 + step * 2); s.d += step; s.still = 0; } else s.still = Math.min(1, s.still + .08);
+      s.x = x; s.z = z;
+      const moving = s.still < .5, ph = moving ? Math.floor(s.d / (.36 * k)) % 4 : 1, pose = ph === 0 ? 0 : ph === 2 ? 2 : 1, bob = moving ? Math.abs(Math.sin(s.d / (.36 * k) * Math.PI)) * .03 : 0;
+      q.setFromAxisAngle(up, s.yaw); sc.set(k, k, k);
+      poses.forEach((p, j) => { if (j === pose) { m4.compose(v.set(x, y + .85 * k + bob, z), q, sc); p.setMatrixAt(i, m4); } else p.setMatrixAt(i, z4); });
+      m4.compose(v.set(x, y + 1.68 * k + bob, z), q, sc); head.setMatrixAt(i, m4);
+      if (k < 1) bag.setMatrixAt(i, z4); else { v.set(.34, .5 - .85, 0).applyQuaternion(q); m4.compose(v.set(x + v.x, y + .5 * k + bob, z + v.z), q, sc.set(1, 1, 1)); bag.setMatrixAt(i, m4); }
+    },
+    hide(i) { for (const im of all) im.setMatrixAt(i, z4); st[i].x = NaN; },
+    commit() { for (const im of all) im.instanceMatrix.needsUpdate = true; },
   };
 }
 export function addPeople(parent, spots, seed = 5) {
@@ -182,4 +200,12 @@ export function addPeople(parent, spots, seed = 5) {
   const m4 = new THREE.Matrix4(), c = new THREE.Color(), cols = [0x2f4b6e, 0x8c3b3b, 0x3b6e4f, 0x6b5b8c, 0xc08a3e, 0x4a4f55, 0xd9d2c4, 0x1f6f8b];
   spots.forEach(([x, y, z], i) => { q.setFromAxisAngle(up, (i * 2.4) % 6.283); m4.compose(new THREE.Vector3(x, y + .85, z), q, one); body.setMatrixAt(i, m4); body.setColorAt(i, c.setHex(cols[Math.floor(r() * cols.length)]).multiplyScalar(1.5)); m4.compose(new THREE.Vector3(x, y + 1.68, z), q, one); head.setMatrixAt(i, m4); });
   body.castShadow = true; parent.add(body, head); return body;
+}
+
+/** A critically damped spring towards target (x and v are Vector3s, changed in place): it starts and stops without a
+ *  kick, so a camera that changes shot glides instead of jumping into motion. w: stiffness (about 2-4 for cameras). */
+export function spring(x, v, target, w, dt) {
+  const n = Math.max(1, Math.ceil(dt / .016)), h = dt / n;
+  for (let i = 0; i < n; i++) { v.x += (w * w * (target.x - x.x) - 2 * w * v.x) * h; v.y += (w * w * (target.y - x.y) - 2 * w * v.y) * h; v.z += (w * w * (target.z - x.z) - 2 * w * v.z) * h; x.x += v.x * h; x.y += v.y * h; x.z += v.z * h; }
+  return x;
 }

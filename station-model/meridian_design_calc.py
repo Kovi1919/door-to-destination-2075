@@ -443,7 +443,7 @@ def ladder_cumulative(b, year):
     return total
 
 
-def money(b, pop=9.7e9, usd_per_eur=1.1):
+def money(b, pop=10.0e9, usd_per_eur=1.1):
     """Round-8 answers on money [S]: what the commons income buys at today's contract price and at the target price;
     the cost for each person; the first phase against the US space-station budget; upkeep; cost for each kilogram."""
     cb = commons_budget()
@@ -550,6 +550,10 @@ def show():
     lc52, lc53, lc56, lc72 = (ladder_cumulative(b, y) for y in (2052, 2053, 2056, 2072.9))
     p(f"Ladder, delivered in total: {lc52/1e6:.1f} Mt by the end of 2052, {lc53/1e6:.1f} by 2053, {lc56/1e6:.1f} by 2056, {lc72/1e6:.0f} by 2073; "
       f"one hull shell needs 11.0 Mt of aluminium, one finished station {b['m_total']*0.93/1e9:.1f} Mt of lunar material, six need {6*b['m_total']*0.93/1e9:.0f} Mt")
+    y52 = ladder_cumulative(b, 2052) - ladder_cumulative(b, 2051)      # t delivered in 2052
+    peak_gw = y52 * 1e3 * 15.0 / 8766 / 1e6                             # 15 kWh/kg, all of it smelted aluminium
+    p(f"First-hull smelting peak: {y52/1e6:.1f} Mt delivered in 2052; if all of it is aluminium smelted at 15 kWh/kg that is {peak_gw:.1f} GW "
+      f"(the 5.1 GW above is the 22-year average for six hulls); Kisumu trip by the game's rule: 20 min to the airport + 45 + {11/8700*60:.1f} cruise + 90 + 30 = {20+45+11/8700*60+90+30:.0f} min")
     mo = money(b)
     p(f"Money: income buys {mo['removals_today']:.1f} removals a year at EUR 86 m each, {mo["removals_target"]:.0f} at USD 6.5 m; "
       f"{mo['cents_per_person']:.1f} US cents a person a year; first phase USD {mo['first_per_year']/1e9:.0f} bn a year over 2040-2056 = "

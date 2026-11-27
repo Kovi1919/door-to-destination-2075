@@ -2,7 +2,8 @@
 #   "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python game/tools/blender_assets.py
 # Every asset is modelled here from scratch (no downloaded models), shaded by a Cycles ambient-occlusion bake into
 # vertex colours, and written as plain triangles: positions (float32), normals (int8) and colours (uint8), base64.
-# Assets: two tree crowns, a person (standing and striding) with a separate head, and three towers of a 2075 city.
+# Assets: two tree crowns, a person (standing, striding, two walk-cycle poses, seated) with a separate head, three towers
+# of a 2075 city, and for the emergencies a stretcher and an AED drone.
 # Axes are converted to the game's (y up). Tree crowns fit a unit sphere; towers are 1 unit tall; people are in metres.
 import bpy, bmesh, math, random, json, base64, struct, os, sys
 from mathutils import Vector, Matrix, noise
@@ -177,6 +178,95 @@ def person(name, pose, robot=False):
 person("person0", (0, 0, .02, -.02))
 person("person1", (.2, -.2, -.16, .16))
 person("robot", (.06, -.06, -.05, .05), robot=True)
+person("walkA", (.24, -.24, -.18, .18))                      # two contact poses of a walk cycle (with person0 as the passing pose)
+person("walkB", (-.24, .24, .18, -.18))
+
+def seated(name):
+    """A person sitting on a seat 0.45 m high, arms forward to work; origin at the feet (not 0.85 m up)."""
+    V = [(0, 0, .5), (0, 0, .77), (0, 0, .99), (0, 0, 1.08),
+         (.19, 0, .98), (.24, -.2, .8), (.2, -.42, .76),
+         (-.19, 0, .98), (-.24, -.2, .8), (-.2, -.42, .76),
+         (.095, 0, .47), (.1, -.42, .5), (.1, -.46, .09), (.1, -.59, .035),
+         (-.095, 0, .47), (-.1, -.42, .5), (-.1, -.46, .09), (-.1, -.59, .035)]
+    E = [(0, 1), (1, 2), (2, 3), (2, 4), (4, 5), (5, 6), (2, 7), (7, 8), (8, 9), (0, 10), (10, 11), (11, 12), (12, 13), (0, 14), (14, 15), (15, 16), (16, 17)]
+    R = [(.15, .1), (.14, .095), (.16, .1), (.055, .055), (.062, .062), (.048, .048), (.04, .04), (.062, .062), (.048, .048), (.04, .04),
+         (.085, .085), (.062, .062), (.048, .048), (.045, .035), (.085, .085), (.062, .062), (.048, .048), (.045, .035)]
+    me = bpy.data.meshes.new(name); me.from_pydata(V, E, []); me.update()
+    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); me.materials.append(MAT)
+    md = o.modifiers.new("skin", 'SKIN')
+    for i, r in enumerate(R):
+        me.skin_vertices[0].data[i].radius = r
+    me.skin_vertices[0].data[0].use_root = True
+    apply_mod(o, md)
+    md = o.modifiers.new("sub", 'SUBSURF'); md.levels = 1; apply_mod(o, md)
+    md = o.modifiers.new("dec", 'DECIMATE'); md.ratio = min(1.0, 400 / max(1, len(o.data.polygons))); apply_mod(o, md)
+    shade_smooth(o, True)
+    bake_ao(o, distance=.6, ground=0.0)
+    def base(v, n, pi):
+        if v.z < .11: return (.14, .14, .16)
+        if v.z < .56 or (v.y < -.25 and v.z < .6): return (.5, .5, .56)
+        if (Vector((abs(v.x), v.y, v.z)) - Vector((.2, -.42, .76))).length < .075: return (.95, .8, .7)
+        return (1, 1, 1)
+    ASSETS[name] = export(o, base=base, ao_lo=.5)
+    print(name, len(o.data.polygons), "faces")
+    bpy.data.objects.remove(o, do_unlink=True)
+seated("seated")
+
+# ------------------------------------------------------------------ emergency equipment
+def add_box(bm, size, loc, rx=0.0):
+    m = Matrix.Translation(Vector(loc)) @ Matrix.Rotation(rx, 4, 'Y') @ Matrix.Diagonal(Vector((size[0], size[1], size[2], 1.0)))
+    bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+def add_cyl(bm, p0, p1, r, seg=10, caps=True):
+    a, b = Vector(p0), Vector(p1); d = b - a
+    q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    m = Matrix.Translation((a + b) / 2) @ q.to_matrix().to_4x4()
+    bmesh.ops.create_cone(bm, cap_ends=caps, segments=seg, radius1=r, radius2=r, depth=d.length, matrix=m)
+
+def stretcher():
+    """A powered stretcher, 2 m long along x, head at -x with a raised backrest; origin on the floor."""
+    bm = bmesh.new()
+    add_box(bm, (1.95, .56, .05), (0, 0, .6))                               # deck
+    add_box(bm, (1.3, .5, .09), (.28, 0, .67))                              # mattress, foot part
+    add_box(bm, (.62, .5, .09), (-.68, 0, .76), rx=-.42)                    # backrest, raised
+    for y in (-.29, .29): add_cyl(bm, (-1.0, y, .64), (1.0, y, .64), .018)  # side rails
+    for x in (-1.06, 1.06): add_cyl(bm, (x, -.25, .62), (x, .25, .62), .02) # handles
+    for x in (-.62, .62):
+        for y in (-.22, .22): add_cyl(bm, (x, y, .58), (x * .8, y, .13), .022); add_cyl(bm, (x * .8, y - .03, .07), (x * .8, y + .03, .07), .065, seg=12)
+    add_box(bm, (1.2, .08, .04), (0, 0, .15))                               # base bar
+    o = new_obj("stretcher", bm); shade_smooth(o, False)
+    bake_ao(o, distance=.5, ground=0.0)
+    def base(v, n, pi):
+        if v.z > .645 and abs(v.y) < .255: return (.22, .45, .72)          # mattress
+        if v.z < .14: return (.16, .17, .19)                                # wheels and base
+        return (.78, .8, .83)                                               # aluminium frame
+    ASSETS["stretcher"] = export(o, base=base, ao_lo=.45)
+    print("stretcher", len(o.data.polygons), "faces")
+    bpy.data.objects.remove(o, do_unlink=True)
+stretcher()
+
+def aed_drone():
+    """An AED drone, about 1.1 m across: white body, four guarded rotors, the green AED case underneath."""
+    bm = bmesh.new()
+    add_box(bm, (.5, .5, .12), (0, 0, 0))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            add_cyl(bm, (0, 0, .02), (sx * .38, sy * .38, .02), .028)                                  # arm
+            add_cyl(bm, (sx * .38, sy * .38, -.02), (sx * .38, sy * .38, .07), .045)                  # motor
+            add_cyl(bm, (sx * .38, sy * .38, .03), (sx * .38, sy * .38, .08), .25, seg=24, caps=False) # rotor guard
+            add_box(bm, (.46, .035, .006), (sx * .38, sy * .38, .085))                                # blade (parked)
+    add_box(bm, (.36, .26, .2), (0, 0, -.17))                                                          # AED case
+    add_box(bm, (.3, .06, .022), (0, 0, .07)); add_box(bm, (.06, .3, .022), (0, 0, .071))             # the red cross on top
+    o = new_obj("aeddrone", bm); shade_smooth(o, False)
+    bake_ao(o, distance=.4, ground=-.4)
+    def base(v, n, pi):
+        if v.z > .061 and (abs(v.x) < .032 or abs(v.y) < .032) and abs(v.x) < .16 and abs(v.y) < .16: return (.95, .2, .2)
+        if v.z < -.065: return (.16, .66, .38)
+        if abs(v.x) > .2 or abs(v.y) > .2: return (.2, .22, .25)
+        return (.95, .96, .97)
+    ASSETS["aeddrone"] = export(o, base=base, ao_lo=.5)
+    print("aeddrone", len(o.data.polygons), "faces")
+    bpy.data.objects.remove(o, do_unlink=True)
+aed_drone()
 
 def head():
     bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0)

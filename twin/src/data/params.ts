@@ -1,7 +1,7 @@
 import type { Params, ParamMeta, ModelId } from '../types';
 import { MODELS } from './models';
 
-export const PARAM_SET_VERSION = 'door-to-destination-twin-params-2.0 (three-mode)';
+export const PARAM_SET_VERSION = 'door-to-destination-twin-params-2.1 (three-mode, 2 s headway baseline)';
 
 const five = MODELS.five;
 
@@ -44,7 +44,7 @@ export const DEFAULT_PARAMS: Params = {
   icing: 0,
   roadServiceKmh: 130,
   restrictedRoadKmh: 160,
-  maglevCruiseKmh: 550,
+  maglevCruiseKmh: 600, // J105 (27 Nov 2026): 550 -> 600 km/h
   maglevMaxKmh: 600,
   soloMaxKmh: 600,
   researchMaxKmh: 800,
@@ -52,6 +52,9 @@ export const DEFAULT_PARAMS: Params = {
   emergencyBrakeG: 0.3,
   eddyBrakeG: 0.2,
   airCruiseKmh: 250,
+  airFastCruiseKmh: 350, // J105 two-speed rule (ROOF_ROTOR_DESIGN §2.5)
+  airFastMinKm: 60, // upper end derived from the pack: about 105 km (104.7 for the Five Air)
+  airFastEnergyFactor: 1.24,
   liftColumnM: 150,
   airCruiseAltM: 450,
   climbRateMps: 5,
@@ -87,7 +90,8 @@ export const DEFAULT_PARAMS: Params = {
   maglevRegenEff: 0.6,
   trailingCdAIncrement_m2: 0.12,
   podLengthM: 5.5,
-  platoonGapM: 6,
+  headwayS: 2, // BASELINE (bible 14, 26 Nov 2026): 2 s headway, about 333 m at 600 km/h, 1,800 pods an hour per lane, block braking
+  platoonGapM: 6, // LATER UPGRADE ONLY (close-gap platoon, if trials prove it) [S]
   platoonMaxGapM: 50,
   reactionTimeS: 0.02,
   gapMarginM: 2,
@@ -165,7 +169,7 @@ export const PARAM_META: ParamMeta[] = [
   { key: 'windGustMps', label: 'Gusts at the take-off spot', unit: 'm/s', min: 0, max: 50, step: 1, group: 'Environment', assumption: 'scenario' },
   { key: 'icing', label: 'Icing conditions (1 = yes)', unit: '-', min: 0, max: 1, step: 1, group: 'Environment', assumption: 'scenario' },
   { key: 'roadServiceKmh', label: 'Road service speed', unit: 'km/h', min: 30, max: 160, step: 5, group: 'Limits', assumption: 'brief', source: BRIEF },
-  { key: 'restrictedRoadKmh', label: 'Restricted automated road max', unit: 'km/h', min: 100, max: 250, step: 5, group: 'Limits', assumption: 'bible', source: BIBLE + ': 250 km/h on grid trunks' },
+  { key: 'restrictedRoadKmh', label: 'Restricted automated road max', unit: 'km/h', min: 100, max: 250, step: 5, group: 'Limits', assumption: 'bible', source: BIBLE + ': grid trunks run 300 km/h (J105); not modelled here' },
   { key: 'maglevCruiseKmh', label: 'Guideway cruise (requested)', unit: 'km/h', min: 100, max: 600, step: 10, group: 'Limits', assumption: 'bible', source: BIBLE },
   { key: 'maglevMaxKmh', label: 'Guideway maximum', unit: 'km/h', min: 300, max: 600, step: 10, group: 'Limits', assumption: 'bible', source: BIBLE },
   { key: 'soloMaxKmh', label: 'Solo pod speed limit (600 = no cap)', unit: 'km/h', min: 100, max: 600, step: 10, group: 'Limits', assumption: 'bible', source: 'Bible §3 (J35): pods run individually; the old 400 km/h solo cap is removed (energy, not safety, set it)' },
@@ -173,7 +177,9 @@ export const PARAM_META: ParamMeta[] = [
   { key: 'maglevComfortG', label: 'Guideway comfort accel/decel', unit: 'g', min: 0.05, max: 0.15, step: 0.005, group: 'Limits', assumption: 'spec', source: SPEC + ' (brief envelope 0.10-0.15 g)' },
   { key: 'emergencyBrakeG', label: 'Emergency braking (skid glide pads + eddy + motor reverse)', unit: 'g', min: 0.1, max: 0.5, step: 0.01, group: 'Limits', assumption: 'spec', source: SPEC },
   { key: 'eddyBrakeG', label: 'Eddy-current brake only (power loss)', unit: 'g', min: 0.05, max: 0.4, step: 0.01, group: 'Limits', assumption: 'assumed' },
-  { key: 'airCruiseKmh', label: 'Air cruise speed', unit: 'km/h', min: 100, max: 300, step: 10, group: 'Air operations', assumption: 'bible', source: BIBLE },
+  { key: 'airCruiseKmh', label: 'Air cruise speed (hops under 60 km, and from about 105 km to under 130 km)', unit: 'km/h', min: 100, max: 300, step: 10, group: 'Air operations', assumption: 'bible', source: BIBLE },
+  { key: 'airFastCruiseKmh', label: 'Fast air cruise, hops of 60 to about 105 km (arm-fairing wings, slowed rotors)', unit: 'km/h', min: 250, max: 400, step: 10, group: 'Air operations', assumption: 'bible', source: 'J105 (27 Nov 2026), ROOF_ROTOR_DESIGN.md §2.5: 350 km/h at 1.24 x the 250 km/h energy per km [P]' },
+  { key: 'airFastEnergyFactor', label: 'Fast cruise energy per km against 250 km/h', unit: 'x', min: 1, max: 2, step: 0.01, group: 'Air operations', assumption: 'bible', source: 'J105: 1.353 x 1.24 = 1.678 kWh/km [P]' },
   { key: 'liftColumnM', label: 'Vertical climb (lift column) height', unit: 'm', min: 30, max: 300, step: 10, group: 'Air operations', assumption: 'bible', source: BIBLE },
   { key: 'airCruiseAltM', label: 'Cruise height above ground', unit: 'm', min: 150, max: 1500, step: 50, group: 'Air operations', assumption: 'bible', source: PLAN.replace('§1', '§2.2') + ': local layer 300-600 m' },
   { key: 'climbRateMps', label: 'Vertical climb rate', unit: 'm/s', min: 1, max: 10, step: 0.5, group: 'Air operations', assumption: 'assumed' },
@@ -208,9 +214,10 @@ export const PARAM_META: ParamMeta[] = [
   { key: 'levitationKWPerT', label: 'Active levitation power (0: passive Halbach)', unit: 'kW/t', min: 0, max: 5, step: 0.1, group: 'Guideway', assumption: 'assumed', source: 'Passive skids need none; kept for sensitivity' },
   { key: 'maglevRegenEff', label: 'Linear-motor regen to grid', unit: '-', min: 0, max: 0.9, step: 0.01, group: 'Guideway', assumption: 'assumed' },
   { key: 'trailingCdAIncrement_m2', label: 'Coupled-train reference: CdA per trailing pod', unit: 'm²', min: 0, max: 0.45, step: 0.01, group: 'Guideway', assumption: 'spec', source: SPEC + ' (superseded coupled train; kept for comparison)' },
+  { key: 'headwayS', label: 'Baseline headway in the full-speed lane', unit: 's', min: 0.5, max: 10, step: 0.1, group: 'Guideway', assumption: 'assumed', source: '[P] bible 14 / Paper 1: 2 s, about 333 m at 600 km/h, 1,800 pods an hour per lane, block braking' },
   { key: 'podLengthM', label: 'Pod length (for drafting)', unit: 'm', min: 3, max: 10, step: 0.1, group: 'Platoon', assumption: 'spec', source: 'Model length' },
-  { key: 'platoonGapM', label: 'Virtual platoon gap (set)', unit: 'm', min: 1, max: 200, step: 0.5, group: 'Platoon', assumption: 'assumed', source: '[P] never below the safe gap' },
-  { key: 'platoonMaxGapM', label: 'Largest gap still run as a platoon', unit: 'm', min: 10, max: 500, step: 5, group: 'Platoon', assumption: 'assumed', source: 'Beyond this the Hive runs the pod solo at moving-block spacing' },
+  { key: 'platoonGapM', label: 'Close-gap platoon gap (later upgrade, if trials prove it)', unit: 'm', min: 1, max: 200, step: 0.5, group: 'Platoon', assumption: 'assumed', source: '[S] later upgrade only; never below the safe gap' },
+  { key: 'platoonMaxGapM', label: 'Largest gap still run as a platoon', unit: 'm', min: 10, max: 500, step: 5, group: 'Platoon', assumption: 'assumed', source: 'Beyond this the Hive runs the pod solo at the baseline headway' },
   { key: 'reactionTimeS', label: 'Brake command latency (shared model + wayside stator)', unit: 's', min: 0.005, max: 1, step: 0.005, group: 'Platoon', assumption: 'assumed', source: '[P] 2075 wayside + vehicle-to-vehicle' },
   { key: 'gapMarginM', label: 'Gap margin', unit: 'm', min: 0, max: 20, step: 0.5, group: 'Platoon', assumption: 'assumed' },
   { key: 'followerBrakeG', label: 'Guaranteed follower emergency braking', unit: 'g', min: 0.05, max: 0.6, step: 0.01, group: 'Platoon', assumption: 'assumed', source: 'Equal-braking rule: at least the largest deceleration any pod can make (0.3 g)' },

@@ -5,9 +5,9 @@
 //  - road: battery-electric, wheels in fairings;
 //  - high-speed: the pod's OWN built-in maglev (passive Halbach skids under the floor) on a multi-lane maglev highway:
 //    enter on wheels, the track's linear motor drives the pod, lift-off at about 50 km/h, wheels retract, speed-up lane,
-//    MERGE into the full-speed lane (virtual platoon, uncoupled), EXIT lane, wheels down, roll off. No sleds, no trains.
+//    MERGE into the full-speed lane (2 s headway baseline; virtual platoon only as the later upgrade), EXIT lane, wheels down, roll off. No sleds, no trains.
 //  - air (v3 roof rotors): rail doors open, four arms rise from the roof into an X, the blades of 8 coaxial rotors
-//    unfold; vertical climb to the lift-column height, transition, 250 km/h cruise with the rotor pods tilted about 11°
+//    unfold; vertical climb to the lift-column height, transition, 250 km/h cruise (350 km/h for hops of 60 to about 105 km, J105) with the rotor pods tilted about 11°
 //    (the rotors keep lifting: no wings), approach, vertical landing, rotors stowed back into the roof rails.
 import type {
   AirLeg,
@@ -31,9 +31,10 @@ import { MODELS } from '../data/models';
 import {
   G,
   J_PER_KWH,
+  airCruiseShaftW,
+  airHopCruiseKmh,
   airHopEnergyKWh,
   climbPowerW,
-  cruisePowerW,
   dragForce,
   gradeForce,
   guidewayMassKg,
@@ -47,6 +48,7 @@ import {
   platoonCdAPerPod,
   platoonFeasible,
   platoonGap,
+  headwaySpacingM,
   safeGapM,
   usableBatteryKWh,
 } from './physics';
@@ -245,6 +247,12 @@ export class Simulator {
   private airLeg(): AirLeg | null {
     const l = this.legs[this.legIndex];
     return l && l.kind === 'air' ? l : null;
+  }
+
+  /** Cruise speed of the current air leg (J105 two-speed rule: 350 km/h for hops of 60 to about 105 km, else 250), km/h. */
+  private hopKmh(): number {
+    const l = this.airLeg();
+    return l ? airHopCruiseKmh(this.p, l.lengthM / 1000) : this.p.airCruiseKmh;
   }
 
   private roadLimitMps(i: number): number {
@@ -596,21 +604,24 @@ export class Simulator {
           this.v = this.cruiseMps;
           const join = this.platoon > 1 && platoonFeasible(p, this.v);
           const need = safeGapM(p, this.v).gapM;
-          const gap = join ? platoonGap(p, this.v) : Math.max(need, p.platoonMaxGapM);
+          const headway = headwaySpacingM(p, this.v);
+          const gap = join ? platoonGap(p, this.v) : Math.max(need, headway);
           const g = guardMerge(gap, need, 0);
           if (!g.ok) {
             this.event('refusal', g.reason);
             return 0;
           }
           if (this.platoon > 1 && !join) {
-            this.event('warning', `Platoon refused: the safe gap ${need.toFixed(0)} m is above ${p.platoonMaxGapM} m (followers brake weaker than the worst leader). The pod runs solo at moving-block spacing.`);
+            this.event('warning', `Platoon refused: the safe gap ${need.toFixed(0)} m is above ${p.platoonMaxGapM} m (followers brake weaker than the worst leader). The pod runs solo at the ${p.headwayS} s baseline headway.`);
             this.warnings.add('Platoon refused: running solo');
           }
           this.gapNow = join ? gap : 0;
           this.go(
             'MERGE',
             `${(this.cruiseMps * 3.6).toFixed(0)} km/h reached in the speed-up lane. ${g.reason}` +
-              (join ? ` Slot in a ${this.platoon}-pod virtual platoon, gap ${gap.toFixed(1)} m (safe gap ${need.toFixed(1)} m).` : ' Running solo (no platoon).'),
+              (join
+                ? ` Later-upgrade option: slot in a ${this.platoon}-pod close-gap platoon, gap ${gap.toFixed(1)} m (safe gap ${need.toFixed(1)} m) [S].`
+                : ` Baseline: solo at the ${p.headwayS} s headway (${gap.toFixed(0)} m to the pod ahead, block braking).`),
           );
           return 0;
         }
@@ -629,7 +640,7 @@ export class Simulator {
             'MAGLEV_CRUISE',
             this.platoonNow > 1
               ? `In the full-speed lane at ${(this.cruiseMps * 3.6).toFixed(0)} km/h, drafting in a ${this.platoonNow}-pod virtual platoon (uncoupled, ${this.gapNow.toFixed(1)} m gaps held by the shared traffic model).`
-              : `In the full-speed lane at ${(this.cruiseMps * 3.6).toFixed(0)} km/h, solo at moving-block spacing.`,
+              : `In the full-speed lane at ${(this.cruiseMps * 3.6).toFixed(0)} km/h, solo at the ${p.headwayS} s headway (${headwaySpacingM(p, this.cruiseMps).toFixed(0)} m, block braking): the baseline.`,
           );
         }
         return 0;
@@ -735,7 +746,7 @@ export class Simulator {
       }
       case 'TRANSITION':
       case 'AIR_CRUISE': {
-        const vC = kmhToMps(p.airCruiseKmh);
+        const vC = kmhToMps(this.hopKmh());
         const rem = this.remInLeg();
         const aDec = p.approachDecelG * G;
         this.vz = this.h < p.airCruiseAltM - 0.01 ? Math.min(p.climbRateMps, (p.airCruiseAltM - this.h) / dt) : 0;
@@ -748,7 +759,7 @@ export class Simulator {
           a = Math.min(p.transitionAccelG * G, (vC - this.v) / dt);
           if (this.v + a * dt >= vC - 1e-9) {
             this.airCruiseStartT = this.t;
-            this.go('AIR_CRUISE', `Cruise at ${p.airCruiseKmh} km/h, rotor pods tilted about ${p.cruiseTiltDeg}°: the rotors lift and push, the body carries about a fifth of the weight, body level for the passengers. Climbing to ${p.airCruiseAltM} m in the Hive-reserved tube.`);
+            this.go('AIR_CRUISE', `Cruise at ${this.hopKmh()} km/h${this.hopKmh() > p.airCruiseKmh ? ' (hop of 60 to about 105 km: arm-fairing wings out, rotors slowed)' : ''}, rotor pods tilted about ${p.cruiseTiltDeg}°: the rotors lift and push, the body carries about a fifth of the weight, body level for the passengers. Climbing to ${p.airCruiseAltM} m in the Hive-reserved tube.`);
           }
         }
         this.rotorTilt = Math.min(1, this.v / vC);
@@ -758,7 +769,7 @@ export class Simulator {
       case 'APPROACH': {
         const target = this.approachTargetM ?? this.legEnd[this.legIndex];
         const rem = target - this.s;
-        const vC = kmhToMps(p.airCruiseKmh);
+        const vC = kmhToMps(this.hopKmh());
         const aDec = p.approachDecelG * G;
         const tStop = Math.max(1, this.v / aDec);
         this.vz = this.h > p.liftColumnM ? -Math.min(p.descentRateMps * 2, (this.h - p.liftColumnM) / tStop) : 0;
@@ -896,10 +907,10 @@ export class Simulator {
   /** Lift power between hover and wing-borne cruise: blended by speed, plus climb and acceleration terms (W). */
   private airLiftPower(v: number, a: number): number {
     const p = this.p;
-    const vC = kmhToMps(p.airCruiseKmh);
+    const vC = kmhToMps(this.hopKmh());
     const f = Math.min(1, v / vC);
     const m = p.massKg;
-    const lift = hoverPowerW(p) * (1 - f) + cruisePowerW(p, Math.max(v, 1e-6)) * f;
+    const lift = hoverPowerW(p) * (1 - f) + airCruiseShaftW(p, Math.max(v, 1e-6), this.hopKmh()) * f;
     const climb = this.vz > 0 ? (m * G * this.vz) / p.propulsiveEff : 0;
     const accel = a > 0 ? (m * a * v) / p.propulsiveEff : 0;
     return lift + climb + accel;
@@ -1107,7 +1118,7 @@ export class Simulator {
       const shaft = this.airPowerW * (this.rotorsOnline === 7 ? p.oneRotorOutFactor : 1);
       battDraw += shaft / p.airDriveEff;
       this.e.air += (shaft / p.airDriveEff) * dt;
-      const vC = kmhToMps(p.airCruiseKmh);
+      const vC = kmhToMps(this.hopKmh());
       const f = Math.min(1, vm / vC);
       this.lastDragN = this.h > 0 ? 0.5 * p.airDensityKgM3 * (p.cdA_m2 + p.flightCdAAdd_m2) * vm * vm * Math.min(1, f + 0.001) : 0;
       this.e.aeroWork += this.lastDragN * vm * dt;
@@ -1259,6 +1270,7 @@ export class Simulator {
       paramSetVersion: PARAM_SET_VERSION,
       modelId: this.cfg.modelId,
       platoonSize: this.platoon,
+      headwayM: headwaySpacingM(this.p, kmhToMps(this.cruiseUsed.find((c) => c !== undefined) ?? this.p.maglevCruiseKmh)),
       seed: this.p.seed,
       stepSeconds: this.p.stepSeconds,
       records: this.records,

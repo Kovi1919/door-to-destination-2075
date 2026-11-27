@@ -3,7 +3,7 @@ import { runSimulation } from '../simulation/simulator';
 import { DEFAULT_PARAMS, paramsForModel } from '../data/params';
 import { MODELS } from '../data/models';
 import { NO_FAULTS, routeById } from '../data/routes';
-import { airEnergyPerKm, airHopEnergyKWh, airHopTimingModelMin, airRangeKm, climbPowerW, cruisePowerParts, discAreaM2, discLoading, hoverBudgetKWh, hoverPowerW, kmhToMps, optimisticAir, worstMotorOneOutKW } from '../simulation/physics';
+import { airEnergyPerKm, airFastBandMaxKm, airHopCruiseKmh, airHopEnergyKWh, airHopTimingModelMin, airRangeKm, climbPowerW, cruisePowerParts, discAreaM2, discLoading, hoverBudgetKWh, hoverPowerW, kmhToMps, optimisticAir, worstMotorOneOutKW } from '../simulation/physics';
 import type { AirLeg, FaultConfig, ModelId, Params, RoutePreset, SimConfig, SimResult } from '../types';
 
 function cfg(routeId: string, opts: { model?: ModelId; faults?: Partial<FaultConfig>; params?: Partial<Params>; route?: RoutePreset } = {}): SimConfig {
@@ -116,6 +116,50 @@ describe('air physics: v3 roof rotors (bible §3, ROOF_ROTOR_DESIGN.md §2)', ()
   });
 });
 
+describe('J105 two-speed air rule (27 Nov 2026, ROOF_ROTOR_DESIGN.md §2.5): parity with the timing model', () => {
+  const stowedMin = (r: SimResult) => r.events.find((e) => e.to === 'ROTORS_STOWED')!.timeS / 60;
+  const vmaxKmh = (r: SimResult) => Math.max(...r.records.map((x) => x.speedMps)) * 3.6;
+
+  it('under 60 km and from about 105 km: 250 km/h at 1.353 kWh/km; 60 to about 105 km: 350 km/h at 1.353 x 1.24 = 1.678 kWh/km', () => {
+    const p = P('five');
+    expect([30, 59, 60, 89, 104.6, 104.8, 105, 129].map((d) => airHopCruiseKmh(p, d))).toEqual([250, 250, 350, 350, 350, 250, 250, 250]);
+    expect(airEnergyPerKm(p)).toBeCloseTo(1.353, 2);
+    expect(airEnergyPerKm(p, 350)).toBeCloseTo(1.678, 2);
+    // both limits derive from the battery rule (producer, 27 Nov 2026): fast band (0.8 x 240 - 16.3) / 1.678 = 104.7 km; air range 129.9 km
+    expect(airFastBandMaxKm(p)).toBeCloseTo(104.7, 1);
+    expect(airFastBandMaxKm(p)).toBeCloseTo((0.8 * 240 - hoverBudgetKWh(p)) / airEnergyPerKm(p, 350), 6);
+    expect(airRangeKm(p)).toBeCloseTo(129.9, 1);
+    // timing model block times: 30 km 9.61 min, 89 km at 350 17.8 min
+    expect(airHopTimingModelMin(30, p)).toBeCloseTo(9.61, 1);
+    expect(airHopTimingModelMin(89, p)).toBeCloseTo(17.78, 1);
+  });
+
+  it('simulated hops match the model: 30 km 60.1 kWh at 250 km/h; 100 km about 187.3 kWh at 350 km/h; 89 km strait hop 17.8 min', () => {
+    const h30 = runSimulation(cfg('', { route: airRoute(30) }));
+    expect(Math.abs(h30.energy.airKWh - 60.1) / 60.1).toBeLessThan(0.01);
+    expect(Math.abs(vmaxKmh(h30) - 250)).toBeLessThan(0.1);
+    const h100 = runSimulation(cfg('', { route: airRoute(100) }));
+    expect(h100.outcome).toBe('Arrived');
+    expect(Math.abs(vmaxKmh(h100) - 350)).toBeLessThan(0.1);
+    expect(Math.abs(h100.energy.airKWh - 187.3) / 187.3).toBeLessThan(0.01);
+    expect(h100.events.some((e) => /Cruise at 350 km\/h \(hop of 60 to about 105 km/.test(e.message))).toBe(true);
+    const h89 = runSimulation(cfg('', { route: airRoute(89) }));
+    expect(Math.abs(stowedMin(h89) - 17.8)).toBeLessThan(0.3);
+    expect(stowedMin(h89)).toBeLessThanOrEqual(airHopTimingModelMin(89, P('five')) + 0.01);
+  });
+
+  it('the Hive accepts hops up to the derived limits: 104.5 km at 350 km/h and 105 km at 250 km/h fly; 129.5 km flies, 130 km is refused', () => {
+    const flew = (km: number) => {
+      const r = runSimulation(cfg('', { route: airRoute(km) }));
+      return { up: maxAlt(r) > 100, kmh: Math.round(Math.max(...r.records.map((x) => x.speedMps)) * 3.6) };
+    };
+    expect(flew(104.5)).toEqual({ up: true, kmh: 350 });
+    expect(flew(105)).toEqual({ up: true, kmh: 250 });
+    expect(flew(129.5).up).toBe(true);
+    expect(flew(130).up).toBe(false);
+  });
+});
+
 describe('air mode in the simulator', () => {
   const hop = runSimulation(cfg('airhop30'));
 
@@ -207,20 +251,25 @@ describe('air mode in the simulator', () => {
     expect(r.warnings.join(' ')).not.toMatch(/below the battery reserve/);
   });
 
-  it('Village → port by air → maglev (Őrség chain): 32 km air, then 367 km on its own built-in maglev in a virtual platoon', () => {
-    const r = runSimulation(cfg('orseg'));
+  it('Town → port by air → maglev (Csorvás chain): 20 km air, then 671 km on its own built-in maglev at the 2 s baseline headway', () => {
+    const r = runSimulation(cfg('csorvas'));
     expect(r.outcome).toBe('Arrived');
     expect(r.invariantViolations).toEqual([]);
     const m = modesOf(r);
     expect(m.indexOf('LANDING')).toBeLessThan(m.indexOf('GUIDEWAY_ENTRY'));
     for (const s of ['VERTICAL_CLIMB', 'AIR_CRUISE', 'ROTORS_STOWED', 'GUIDEWAY_ENTRY', 'MERGE', 'MAGLEV_CRUISE', 'EXIT', 'GUIDEWAY_EXIT']) expect(m, s).toContain(s);
-    expect(Math.abs(Math.max(...r.records.map((x) => x.speedMps)) * 3.6 - 550)).toBeLessThan(0.1);
-    // air leg energy close to the plan (16.3 + 32 × 1.35 = 59.6 kWh)
-    expect(Math.abs(r.energy.airKWh - airHopEnergyKWh(P('five'), 32)) / airHopEnergyKWh(P('five'), 32)).toBeLessThan(0.1);
-    // door to the Pula sled-port exit inside the timing model: air 4 + 32/250 x 60 = 11.7 min, high-speed 9 + 367/550 x 60 = 49 min
+    expect(Math.abs(Math.max(...r.records.map((x) => x.speedMps)) * 3.6 - 600)).toBeLessThan(0.1);
+    // air leg energy close to the plan (16.3 + 20.3 × 1.35 = 43.7 kWh)
+    expect(Math.abs(r.energy.airKWh - airHopEnergyKWh(P('five'), 20.3)) / airHopEnergyKWh(P('five'), 20.3)).toBeLessThan(0.1);
+    // door to the Pula exit inside the timing model (J103): air hop 20.3 km = 7.3 min, high-speed road 670.8 km at 600 km/h = 71.6 min (J105)
     const offSled = r.events.filter((e) => e.to === 'ROAD_READY').pop()!.timeS / 60;
-    expect(offSled).toBeLessThan(11.7 + 49 + 2);
-    expect(r.records.some((x) => x.onGuideway && x.platoonSize === 12 && x.laneOffset === 1)).toBe(true);
+    expect(offSled).toBeLessThan(7.3 + 71.6 + 2);
+    expect(offSled).toBeGreaterThan(7.3 + 71.6 - 3);
+    // baseline (bible 14, 26 Nov 2026): solo in the full-speed lane at the 2 s headway, about 333 m apart at 600 km/h
+    expect(r.platoonSize).toBe(1);
+    expect(r.headwayM).toBeCloseTo(333.3, 0);
+    expect(r.records.some((x) => x.onGuideway && x.platoonSize === 1 && x.laneOffset === 1)).toBe(true);
+    expect(r.events.some((e) => /Baseline: solo at the 2 s headway \(333 m/.test(e.message))).toBe(true);
   });
 });
 
@@ -276,8 +325,8 @@ describe('air faults', () => {
   });
 
   it('air runs are deterministic', () => {
-    const a = runSimulation(cfg('orseg', { faults: { rotorOut: { enabled: true } } }));
-    const b = runSimulation(cfg('orseg', { faults: { rotorOut: { enabled: true } } }));
+    const a = runSimulation(cfg('csorvas', { faults: { rotorOut: { enabled: true } } }));
+    const b = runSimulation(cfg('csorvas', { faults: { rotorOut: { enabled: true } } }));
     expect(JSON.stringify(a)).toEqual(JSON.stringify(b));
   });
 });

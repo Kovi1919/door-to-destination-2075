@@ -13,7 +13,7 @@ export const TRANSITIONS: Record<Mode, Mode[]> = {
   PORT_APPROACH: ['GUIDEWAY_ENTRY', 'ROAD_DRIVE', 'ABORT', 'SAFE_STOP'],
   // into the guide channel on wheels; the track's linear motor takes over; Halbach lift-off at about 50 km/h
   GUIDEWAY_ENTRY: ['MAGLEV_ACCEL', 'ABORT', 'SAFE_STOP'],
-  // speed-up lane -> MERGE into the full-speed lane -> cruise (in a virtual platoon) -> EXIT lane -> brake
+  // speed-up lane -> MERGE into the full-speed lane -> cruise (2 s headway; virtual platoon only as the later upgrade) -> EXIT lane -> brake
   MAGLEV_ACCEL: ['MERGE', 'MAGLEV_BRAKE', 'ABORT', 'SAFE_STOP'],
   MERGE: ['MAGLEV_CRUISE', 'MAGLEV_BRAKE', 'ABORT', 'SAFE_STOP'],
   MAGLEV_CRUISE: ['EXIT', 'MAGLEV_BRAKE', 'ABORT', 'SAFE_STOP'],
@@ -146,8 +146,8 @@ export interface CruiseDecision {
 
 /**
  * Resolves the permitted cruise speed: guideway max, the optional solo-pod limit and the research envelope.
- * Since J35 the solo limit defaults to 600 km/h (no cap): a lone pod at 550 km/h is safe (same braking, moving-block
- * spacing); it only costs more energy than a pod in a virtual platoon, which the energy figures show.
+ * Since J35 the solo limit defaults to 600 km/h (no cap): a lone pod at 600 km/h is safe (block braking at the 2 s
+ * baseline headway); it only costs more energy than a pod in the later-upgrade virtual platoon, which the energy figures show.
  */
 export function resolveCruise(requestedKmh: number, platoonSize: number, p: Params, research: boolean): CruiseDecision {
   const messages: string[] = [];
@@ -218,7 +218,7 @@ export function guardAirClearance(x: AirClearanceInput, p: Params): GuardResult 
 }
 
 /**
- * MAGLEV_ACCEL -> MERGE: the Hive holds a slot in a full-speed-lane platoon; the pod may only move across when the
+ * MAGLEV_ACCEL -> MERGE: the Hive holds a slot in the full-speed lane (2 s headway at the baseline; a platoon slot only in the later upgrade); the pod may only move across when the
  * gaps to the pods ahead of and behind the slot are at least the safe gap and the speeds match.
  */
 export function guardMerge(slotGapM: number, safeGapM: number, speedErrorMps: number): GuardResult {

@@ -1,9 +1,13 @@
 // Door to Destination 2075: Globe Journey. Concept 2075, simulated. No tracking, no storage, no network calls.
 import * as THREE from 'three';
 import DATA from '../data/journeys.json';
+import EMDATA from '../data/emergency.json';
+import LANDROUTES from '../data/land_routes.json';
+import ROADROUTES from '../data/road_routes.json';
+import AIRPORTS from '../data/airports_2075.json';
 import { V3, clamp, lerp, smooth, seg, easeInOut, ll2v, v2ll, fmtHM, fmtClock, fmtInt, fmtKwh, gcKm, studioEnv, DEG } from './util.js';
 import { MODE } from './modes.js';
-import { Globe, altitudeProfile, kmToU, slerp, sp1oCruiseShare, SP1O_CRUISE_KMH } from './globe.js';
+import { Globe, altitudeProfile, kmToU, slerp, sp1oCruiseShare, SP1O_CRUISE_KMH, hx5Sub, HX5_SUB_ALT } from './globe.js';
 import { StreetScene } from './street.js';
 import { AirScene, LAYERS } from './air.js';
 import { CorridorScene } from './corridor.js';
@@ -21,7 +25,8 @@ const PLACES = Object.fromEntries(DATA.places.map((p) => [p.id, p]));
 const HUBS = Object.fromEntries(DATA.hubs.map((h) => [h.id, h]));
 // six identical stations in low orbit; the player chooses any start and any destination
 const STATIONS = Object.fromEntries(DATA.stations.map((s) => [s.id, { id: s.id, name: s.name, sub: 'station · equatorial ring, 500 km', space: true }]));
-const HOME = 'orseg', REGIONS = ['Europe', 'Africa', 'Asia', 'North America', 'South America', 'Oceania'];
+const SPD = Object.assign({ hs_kmh: 550, trunk_kmh: 250, air_kmh: 250 }, DATA.speeds || {});   // the timing model's pod speeds
+const REGIONS = ['Europe', 'Africa', 'Asia', 'North America', 'South America', 'Oceania'];
 // journeys.json stores each distinct leg once; a chain is a list of indices into DATA.legs
 const LEGS = DATA.legs;
 const chainOf = (c) => c && ({ option: c.option, vehicle: c.vehicle, legs: c.legs.map((i) => LEGS[i]), min: c.legs.reduce((a, i) => a + LEGS[i].min, 0), kwh_per_pax: c.kwh, kwh_per_pax_upper: c.kwh_upper, from_hub: c.from_hub, to_hub: c.to_hub, flags: c.flags });
@@ -115,14 +120,14 @@ function chainFor(o, d, choice) {
 function buildJourney(o, d, choice = 'fastest') {
   const J = chainFor(o, d, choice); if (!J) return null;
   const origin = PLACES[o], dest = PLACES[d] || STATIONS[d];
-  const legs = J.legs.map((l) => ({ ...l }));
+  const legs = J.legs.map((l) => realRoute({ ...l }));
   const beats = []; let t0 = 0;
   legs.forEach((l, i) => {
     const prev = legs[i - 1], next = legs[i + 1];
     const b = { leg: l, i, t0, mode: l.mode, info: {} };
     switch (l.mode) {
-      case 'DOOR': if (next && next.mode === 'A') { b.scene = 'air'; b.info.door = true; } else { b.scene = 'street'; b.info.beat = 'door'; } break;
-      case 'STREETS': case 'R': b.scene = 'street'; b.info.beat = 'drive'; break;
+      case 'DOOR': if (next && next.mode === 'A') { b.scene = 'air'; b.info.door = true; } else { b.scene = 'street'; b.info.beat = 'door'; if (next && ['H', 'T', 'DEP'].includes(next.mode)) { b.info.leaveTo = next.mode; b.until = () => scenes.street.inPort(); } } break;
+      case 'STREETS': case 'R': b.scene = 'street'; b.info.beat = 'drive'; if (next && ['H', 'T', 'DEP'].includes(next.mode)) { b.info.leaveTo = next.mode; b.until = () => scenes.street.inPort(); } break;
       case 'T': case 'H': {
         b.scene = 'corridor'; if (l.mode === 'H') l.label = l.label.replace('on a carrier sled at 550 km/h', 'on its own maglev at 550 km/h').replace('on the pod\'s own maglev', 'on its own maglev');
         // what the road starts from and leads to, so the scene joins its neighbours
@@ -135,8 +140,8 @@ function buildJourney(o, d, choice = 'fastest') {
         const gate = /Spaceport|Platform/.test(l.label), dep = l.mode === 'DEP';
         const fly = dep ? next : prev; const hub = HUBS[(dep ? J.chain?.from_hub : J.chain?.to_hub)] || null;
         const gateName = (l.label.match(/at (.*?):/) || [])[1] || '';
-        const gateHub = DATA.hubs.find((h) => h.name === gateName);
-        b.scene = 'hub'; b.info = { hubKind: gate ? 'gate' : 'airport', dir: dep ? 'dep' : 'arr', vehicle: fly ? fly.mode : 'HX5', hubName: gateName, seaPlatform: !!(gateHub && gateHub.sea_platform) };
+        const gateHub = DATA.hubs.find((h) => h.shown === gateName || h.name === gateName);
+        b.scene = 'hub'; b.info = { hubKind: gate ? 'gate' : 'airport', dir: dep ? 'dep' : 'arr', vehicle: fly ? fly.mode : 'HX5', hubName: gateName, from: prev && prev.mode, seaPlatform: !!(gateHub && gateHub.sea_platform) };
         // Gates are runway spaceports (user, 2026-11-24): the handling minutes are the model's, the wording is the new design's
         if (gate) l.label = dep ? `Spaceport departure at ${gateName}: spur to the stand, board from the pod, taxi, runway take-off`
           : /Platform/.test(l.label) ? `Platform arrival at ${gateName}: runway landing, taxi in, into a waiting pod` : `Spaceport arrival at ${gateName}: runway landing, taxi in, pod and cassette meet at the stand, spur to the terminal`;
@@ -154,7 +159,7 @@ function buildJourney(o, d, choice = 'fastest') {
   if (lastHop) beats.push({ leg: { mode: 'ARRIVE', label: `Road mode from the garden pad to the door, ${dest.name}`, min: 0, km: 0, pod_kwh: 0, seat_kwh: 0, from: [dest.lat, dest.lon], to: [dest.lat, dest.lon] }, i: legs.length, t0, mode: 'ARRIVE', scene: 'air', info: { homeArrive: true }, secs: 9 });
   else if (!STATIONS[d]) beats.push({ leg: { mode: 'ARRIVE', label: `Road mode through the city to the kerb at the door, ${dest.name}`, min: 0, km: 0, pod_kwh: 0, seat_kwh: 0, from: [dest.lat, dest.lon], to: [dest.lat, dest.lon] }, i: legs.length, t0, mode: 'ARRIVE', scene: 'street', info: { beat: 'arrive', destName: dest.name }, secs: 30, until: () => scenes.street.isParked() });
   // city streets after the flight are the drive in from the highway; a street beat that follows another carries straight on
-  { const fi = beats.findIndex((b) => ['SP1', 'HX5', 'QSA'].includes(b.mode)); beats.forEach((b, i) => { if (b.scene === 'street') { b.info.inbound = fi >= 0 && i > fi; b.info.continuing = i > 0 && beats[i - 1].scene === 'street'; } }); }
+  { const fi = beats.findIndex((b) => ['SP1', 'HX5', 'QSA'].includes(b.mode)); const ni = beats.findIndex((b) => b.scene !== 'street' && b.scene !== 'air'); beats.forEach((b, i) => { if (b.scene === 'street') { b.info.inbound = (fi >= 0 && i > fi) || (ni >= 0 && i > ni); b.info.continuing = i > 0 && beats[i - 1].scene === 'street'; } }); }
   // departure at 08:00 local solar time, 15 March 2075
   const startUTC = Date.UTC(2075, 2, 15, 8, 0) - origin.lon / 15 * 3600e3;
   // a space trip is timed to a station pass: one crosses any meridian of the equator every 17 minutes
@@ -164,16 +169,70 @@ function buildJourney(o, d, choice = 'fastest') {
   return { o, d, origin, dest, choice, legs, beats, total: legSum, J, startUTC, space: !!STATIONS[d] };
 }
 
+// ------------------------------------------------------------------ the real map
+// Every ground leg is routed on the real road network (tools/road_network.py: Natural Earth roads, real tunnels and
+// bridges, a cross-country guideway only where the road map has a gap) and drawn along that route on the globe. The
+// land check (tools/land_routes.py) is the fallback for a leg the road router has not seen.
+const ROUTE = new Map();
+{ const k = (p) => `${(+p[0]).toFixed(2)},${(+p[1]).toFixed(2)}`;
+  for (const v of [...Object.values(ROADROUTES.legs), ...Object.values(LANDROUTES.legs)]) { if (v.path && ROUTE.has(`${k(v.path[0])}>${k(v.path[v.path.length - 1])}`)) continue; if (!v.path) { if (v.status) ROUTE.set(v.label, v); continue; } const a = v.path[0], b = v.path[v.path.length - 1];
+    ROUTE.set(`${k(a)}>${k(b)}`, { ...v, path: v.path }); ROUTE.set(`${k(b)}>${k(a)}`, { ...v, path: [...v.path].reverse() }); }
+  ROUTE.key = k; }
+function realRoute(l) {
+  if (!['H', 'T', 'R'].includes(l.mode) || !l.from || !l.to) return l;
+  const r = ROUTE.get(`${ROUTE.key(l.from)}>${ROUTE.key(l.to)}`) || ROUTE.get(l.label);
+  if (!r) return l;
+  const out = { ...l, landStatus: r.status, roadKm: r.road_km, newKm: r.cross_km };
+  if (r.path) out.path = r.path;
+  const tun = (r.links || []).map((s) => s.replace(/ \(.*\)$/, ''));
+  if (tun.length) out.label = `${l.label} · via the ${tun.join(' and the ')}`;
+  if (r.status === 'causeway') out.label = `${out.label} · the Gate stands at sea: a causeway to the coast (2075 proposal)`;
+  if (r.status === 'no_land_link' || r.status === 'no_land') out.label = `${l.label} · OPEN POINT: no bridge or tunnel crosses this strait today`;
+  return out;
+}
+
+// ------------------------------------------------------------------ emergencies
+// An emergency plays like a journey: the alarm, the pod's hop to the patient, the care and pick-up at the house, the hop to
+// hospital and the handover. Times: the pod's hops are the timing model's air-hop rule; the other steps are tagged in the data.
+const EMS = EMDATA.scenarios;
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function buildEmergency(sc) {
+  const origin = { name: sc.place.name, lat: sc.place.lat, lon: sc.place.lon }, dest = { name: sc.hospital.name, lat: sc.hospital.lat, lon: sc.hospital.lon };
+  const at = [origin.lat, origin.lon], ht = [dest.lat, dest.lon], S = sc.steps, sos = S.filter((s) => s.mode === 'SOS'), hops = S.filter((s) => s.mode === 'A');
+  const care = S.find((s) => s.mode === 'CARE'), hand = S.find((s) => s.mode === 'HAND');
+  const k0 = hops[0].km / 111, dir = Math.atan2(ht[0] - at[0], ht[1] - at[1]) + 2.2, from0 = [at[0] + k0 * Math.sin(dir), at[1] + k0 * Math.cos(dir) / Math.cos(at[0] * Math.PI / 180)];
+  const legs = [
+    { mode: 'SOS', label: `${sc.person}: ${sc.condition}, ${sc.place.where}`, min: sos.reduce((a, s) => a + s.min, 0), km: 0, pod_kwh: 0, seat_kwh: 0, from: at, to: at },
+    { ...hops[0], seat_kwh: 0, from: from0, to: at },
+    { ...care, seat_kwh: 0, from: at, to: at },
+    { ...hops[1], seat_kwh: 0, from: at, to: ht },
+    { ...hand, seat_kwh: 0, from: ht, to: ht },
+  ];
+  const parts = care.label.split('; '), kinds = ['SOS', 'IN', 'CARE', 'OUT', 'HAND'];
+  const lines = [sos.map((s) => s.label), [hops[0].label], [cap1(parts[1] || parts[0]), cap1(parts[2] || parts[1] || parts[0])], [hops[1].label], [hand.label]];
+  const sign = [sc.place.name, `${sc.person} · ${sc.place.where}`];
+  let t0 = 0; const beats = legs.map((l, i) => { const b = { leg: l, i, t0, mode: l.mode, scene: 'air', info: { em: { kind: kinds[i], sc, lines: lines[i] }, flip: kinds[i] === 'IN', sign }, secs: l.mode === 'A' ? 24 : MODE[l.mode].secs }; t0 += l.min; return b; });
+  const y = sc.y2026, order = y.parts.map((_, i) => 'p' + i);
+  const y2026 = { min: y.min, estimate: y.estimate, route: y.route, who: 'patient', parts: Object.fromEntries(y.parts.map((p, i) => ['p' + i, p[1]])), order, names: Object.fromEntries(y.parts.map((p, i) => ['p' + i, p[0]])), note: y.note };
+  const startUTC = Date.UTC(2075, 2, 15, 14, 20) - origin.lon / 15 * 3600e3;
+  return { o: 'em', d: 'em', origin, dest, choice: 'fastest', legs, beats, total: t0, J: { kind: 'emergency', y2026, chain: { kwh_per_pax: sc.pod_kwh } }, startUTC, space: false, emergency: sc };
+}
+function startEmergency(id) {
+  const pool = EMS.filter((s) => s.id !== state.lastEm), sc = EMS.find((s) => s.id === id) || pool[Math.floor(Math.random() * pool.length)];
+  state.lastEm = sc.id; state.J = buildEmergency(sc); document.body.classList.add('emergency');
+  globe.setTime(new Date(state.J.startUTC)); globe.drawRoute(state.J.legs); startJourney();
+}
+
 // ------------------------------------------------------------------ UI: planner
-const state = { o: 'orseg', d: 'singapore', choice: 'fastest', J: null, playing: false, speed: 1, bi: 0, bt: 0, mode: 'plan', ended: false };
-{ const byRegion = (sel) => { for (const reg of REGIONS) { const g = document.createElement('optgroup'); g.label = reg; for (const p of DATA.places.filter((q) => q.region === reg).sort((a, b) => a.name.localeCompare(b.name))) g.appendChild(new Option(p.id === HOME ? `Home · ${p.name}` : p.name + (p.rural ? ' · village' : ''), p.id)); sel.appendChild(g); } };
+const state = { o: 'london', d: 'sydney', choice: 'fastest', J: null, playing: false, speed: 1, bi: 0, bt: 0, mode: 'plan', ended: false };
+{ const byRegion = (sel) => { for (const reg of REGIONS) { const g = document.createElement('optgroup'); g.label = reg; for (const p of DATA.places.filter((q) => q.region === reg).sort((a, b) => a.name.localeCompare(b.name))) g.appendChild(new Option(p.name + (p.rural ? ' · rural' : ''), p.id)); sel.appendChild(g); } };
   byRegion($('origin')); byRegion($('dest'));
   const g3 = document.createElement('optgroup'); g3.label = 'Stations in orbit'; for (const s of Object.values(STATIONS)) g3.appendChild(new Option(`${s.name} · ${s.sub}`, s.id)); $('dest').appendChild(g3); }
-const FEATURED = [[HOME, 'singapore'], ['london', 'sydney'], ['paris', 'tokyo'], ['zermatt', 'ollantaytambo'], ['new_york', 'daedalus'], ['nairobi', 'apollo']];
+const FEATURED = [['csorvas', 'singapore'], ['london', 'sydney'], ['paris', 'tokyo'], ['zermatt', 'ollantaytambo'], ['new_york', 'daedalus'], ['nairobi', 'apollo']];
 for (const [o, d] of FEATURED) {
   const b = document.createElement('button'); b.className = 'chip'; const dn = (PLACES[d] || STATIONS[d]).name;
-  b.innerHTML = `${o === HOME ? 'Home' : PLACES[o].name} <span>→</span> ${dn}`; if (STATIONS[d]) b.classList.add('space');
-  b.onclick = () => { state.o = o; state.d = d; plan(); };
+  b.innerHTML = `${PLACES[o] ? PLACES[o].name : o} <span>→</span> ${dn}`; if (STATIONS[d]) b.classList.add('space');
+  b.onclick = () => { state.o = o; state.d = d; plan(); showView('journey'); };
   $('featured').appendChild(b);
 }
 $('origin').onchange = () => { state.o = $('origin').value; plan(); };
@@ -181,6 +240,22 @@ $('dest').onchange = () => { state.d = $('dest').value; plan(); };
 $('swap').onclick = () => { if (STATIONS[state.d]) return; [state.o, state.d] = [state.d, state.o]; plan(); };
 for (const b of document.querySelectorAll('[data-choice]')) b.onclick = () => { state.choice = b.dataset.choice; plan(); };
 $('start').onclick = () => startJourney();
+// the tablet: the dock switches the app views; the status-bar clock shows the time of day in 2075
+document.body.dataset.view = 'journey';
+const showView = (v) => { document.body.dataset.view = v; for (const s of document.querySelectorAll('.tb-view')) s.classList.toggle('on', s.dataset.view === v); for (const b of document.querySelectorAll('.tb-dock button')) b.classList.toggle('on', b.dataset.go === v); };
+for (const b of document.querySelectorAll('.tb-dock button')) b.onclick = () => showView(b.dataset.go);
+// the airport network: the globe layer and the figures
+globe.setAirports(AIRPORTS.airports);
+for (const b of document.querySelectorAll('[data-air]')) b.onclick = () => { const on = b.dataset.air === '1'; globe.setAirportsVisible(on); for (const x of document.querySelectorAll('[data-air]')) x.classList.toggle('on', x === b); };
+{ const N = AIRPORTS, A = N.airports, cv = N.coverage_curve, c0 = N.coverage_today, k = N.kept_by_size, pct = (x) => x > .995 && x < 1 ? `${(x * 100).toFixed(2)}%` : `${Math.round(x * 1000) / 10}%`;
+  const added = A.filter((a) => a.size === 'new'), gained = added.reduce((s, a) => s + (a.pop_added || 0), 0);
+  $('netStats').innerHTML = `<div><b>${fmtInt(A.length)}</b><span>airports, each with hypersonic and spaceplane stands: ${fmtInt(N.kept)} of today's kept (${fmtInt(k.large)} large, ${fmtInt(k.medium)} medium, ${fmtInt(k.small)} small) and ${fmtInt(N.new)} new</span></div>
+    <div><b>${pct(cv['60'])}</b><span>of the people in the listed towns within an hour of one (${pct(c0['60'])} with today's airports alone)</span></div>
+    <div><b>${pct(cv['30'])}</b><span>within 30 min · ${pct(cv['45'])} within 45 min</span></div><div><b>${N.mean_access_min} min</b><span>average door to airport (${N.mean_access_today_min} min today)</span></div>
+    <div><b>${fmtInt(N.new)} new</b><span>${added.length ? `first: near ${added.slice(0, 3).map((a) => a.town).join(', ')} · ${(gained / 1e6).toFixed(1)} million people brought within an hour` : 'none needed'}</span></div><div><b>${fmtInt(A.filter((a) => a.model_hub).length)}</b><span>of them are hubs in the timing model already</span></div>`; }
+{ const tick = () => { const d = new Date(); $('tbClock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} · ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} 2075`; }; tick(); setInterval(tick, 15000); }
+$('sos').onclick = () => startEmergency();
+for (const s of EMS) { const b = document.createElement('button'); b.innerHTML = `<span>${s.title}<small>${s.place.name.replace(/, .*/, '')} → ${s.hospital.name}</small></span><b>${Math.round(s.total_min)} min<small>2026: ${s.y2026.estimate ? '≈ ' : ''}${fmtHM(s.y2026.min)}</small></b>`; b.title = `${s.person}: ${s.condition}. 2026: ${s.y2026.estimate ? 'about ' : ''}${fmtHM(s.y2026.min)}`; b.onclick = () => startEmergency(s.id); $('sosList').appendChild(b); }
 // click a place on the globe: first the start, then the destination, and so on; a station is always a destination
 $('labels').addEventListener('click', (e) => {
   const id = e.target?.dataset?.id; if (!id || state.mode !== 'plan' || !(PLACES[id] || STATIONS[id])) return;
@@ -200,10 +275,44 @@ const ICONS = {
   space: '<path d="M12 7l1.7 5.6 4.5 4.3-4.5-1-.7 3.6h-2l-.7-3.6-4.5 1 4.5-4.3z"/><path d="M4 6a11 11 0 0 1 16 0"/>',
   dock: '<path d="M5 7.5C5 5 19 5 19 7.5v9C19 19 5 19 5 16.5z"/><path d="M5 7.5C5 10 19 10 19 7.5M12 10v9"/>',
   town: '<path d="M3 20h18M7 20v-5M4.5 15a2.5 3.5 0 1 1 5 0zM12 20v-7l4-3 4 3v7"/>',
+  sos: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M5 12h3l1.5-3 2 6 1.5-3h4"/>',
+  care: '<path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/>',
+  hosp: '<path d="M4 20V8l8-4 8 4v12M4 20h16M10 20v-4h4v4M12 8v5M9.5 10.5h5"/>',
 };
-const ICON_OF = { DOOR: 'door', ARRIVE: 'door', STREETS: 'road', R: 'road', T: 'road', A: 'air', H: 'hs', DEP: 'dep', ARR: 'arr', QSA: 'flight', HX5: 'flight', SP1: 'space', SP1O: 'space', DOCK: 'dock', INSIDE: 'town' };
+const ICON_OF = { SOS: 'sos', CARE: 'care', HAND: 'hosp', DOOR: 'door', ARRIVE: 'door', STREETS: 'road', R: 'road', T: 'road', A: 'air', H: 'hs', DEP: 'dep', ARR: 'arr', QSA: 'flight', HX5: 'flight', SP1: 'space', SP1O: 'space', DOCK: 'dock', INSIDE: 'town' };
 const icon = (mode) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[ICON_OF[mode] || 'road']}</svg>`;
 const stepName = (b) => (b.mode === 'ARRIVE' ? 'To the door' : (MODE[b.mode] || {}).short || 'Step');
+// The trip as a timeline, like a city journey planner: the clock time at each step (local solar time at the start),
+// a line in the mode's colour, what happens, how long it takes, and the real route (km by road, tunnels and bridges).
+function itinerary(J) {
+  const t0 = J.startUTC, lon = J.origin.lon ?? 0, hm = (min) => localSolar(t0 + min * 6e4, lon);
+  let t = 0, h = '';
+  for (const l of J.legs) {
+    const m = MODE[l.mode] || { color: '#8aa0b6', name: l.mode }, via = (l.label.match(/ · via the (.*?)(?: · |$)/) || [])[1];
+    const km = l.roadKm ? `${fmtInt(l.roadKm)} km by road${l.newKm > 20 ? ` (${fmtInt(l.newKm)} km of new guideway)` : ''}` : l.km > 0 ? `${fmtInt(l.km)} km` : '';
+    const what = { DOOR: 'Doors shut, bags in the cassette', STREETS: 'City streets', R: 'City streets', A: 'Pod air hop', H: `High-speed road · ${SPD.hs_kmh} km/h`, T: `Grid trunk · ${SPD.trunk_kmh} km/h`, DEP: 'Board and taxi out', ARR: 'Taxi in, into the pod', HX5: 'HX-5 hypersonic', QSA: 'QSA supersonic', SP1: 'SP-1 spaceplane', SP1O: 'SP-1/O to the station', DOCK: 'Dock at the station' }[l.mode] || m.name;
+    const landKm = l.mode === 'HX5' && (l.label.match(/([\d,]+) km over land subsonic/) || [])[1];   // the model's figure
+    const hx = l.mode === 'HX5' ? (l.flight && l.flight.routing === 'sea' ? 'Mach 5 over sea' : 'Mach 5') + (landKm ? ` · ${landKm} km over land, subsonic` : '')
+      : l.mode === 'QSA' ? 'Mach 1.15 over land, no boom reaches the ground · Mach 1.7 over sea' : '';
+    const air = ['HX5', 'QSA', 'SP1'].includes(l.mode) ? 'take-off to landing' : '';   // boarding and taxi are the steps either side
+    h += `<div class="it" style="--c:${m.color}"><span class="tm">${hm(t)}</span><i></i><div><b>${what}</b><em>${fmtHM(l.min)}</em><span>${[km, air, hx, via ? `via the ${via}` : ''].filter(Boolean).join(' · ')}</span></div></div>`;
+    t += l.min;
+  }
+  return `<div class="itin">${h}<div class="it end"><span class="tm">${hm(t)}</span><i></i><div><b>Arrive · ${J.dest.name}</b></div></div></div>`;
+}
+// the journey as one horizontal line: a block for each step, wider for the long ones, with the clock time it starts
+function ribbon(J) {
+  const t0 = J.startUTC, lon = J.origin.lon ?? 0, hm = (min) => localSolar(t0 + min * 6e4, lon);
+  const NAME = { DOOR: 'Door', STREETS: 'Streets', R: 'Streets', A: 'Air hop', H: 'High-speed road', T: 'Grid trunk', DEP: 'Board, taxi out', ARR: 'Taxi in, to pod', HX5: 'HX-5 hypersonic', QSA: 'QSA supersonic', SP1: 'SP-1 spaceplane', SP1O: 'SP-1/O to orbit', DOCK: 'Dock' };
+  const dur = (m) => m < 59.5 ? `${Math.max(1, Math.round(m))} min` : fmtHM(m);
+  let t = 0, h = '';
+  J.legs.forEach((l, i) => {
+    const m = MODE[l.mode] || { color: '#8aa0b6' }, km = l.roadKm ? `${fmtInt(l.roadKm)} km` : l.km > 0 ? `${fmtInt(l.km)} km` : '';
+    h += `<button class="rb-seg" data-leg="${i}" style="--c:${m.color};flex-grow:${clamp(Math.sqrt(Math.max(l.min, 1)) / 2.2, 1.3, 3).toFixed(2)}" title="${l.label.replace(/"/g, '&quot;')} · ${fmtHM(l.min)}. Click to play from this step."><span class="tm">${hm(t)}</span><i></i><b>${NAME[l.mode] || m.short || l.mode}</b><em>${dur(l.min)}${km ? ` · ${km}` : ''}</em></button>`;
+    t += l.min;
+  });
+  return `<div class="rb-line">${h}<div class="rb-end"><span class="tm">${hm(t)}</span><i></i><b>${J.dest.name.replace(/, Hungary/, '')}</b><em>arrive</em></div></div>`;
+}
 function legChips(legs) {
   return legs.map((l) => { const m = MODE[l.mode] || {}; return `<span class="lc" style="--c:${m.color}" title="${l.label} · ${fmtHM(l.min)}">${m.short}</span>`; }).join('');
 }
@@ -232,12 +341,16 @@ function plan() {
     <div class="total"><span class="big">${fmtHM(J.total)}</span><span class="lbl">door to door, 2075</span></div>
     <div class="chips">${legChips(J.legs)}</div>
     ${y26}
-    <div class="kv"><span>Energy per passenger</span><b>${fmtKwh(e.pax)}</b></div>
-    ${e.upper ? `<div class="kv sub"><span>upper bound (seat's share of a full flight)</span><b>${fmtKwh(e.upper)}</b></div>` : ''}
-    ${e.note ? `<div class="kv sub"><span>${e.note}</span></div>` : ''}
-    ${alt ? `<div class="kv sub"><span>${alt}</span></div>` : ''}
-    <div class="tags">${kindTag}${estTag}${(J.J.chain?.flags || []).map((f) => `<span class="tag warn">${f}</span>`).join('')}</div>`;
+    ${alt ? `<div class="kv sub alt"><span>${alt}</span></div>` : ''}`;
+  $('routebar').innerHTML = `
+    <div class="rb-head"><span class="cap">Step by step</span><span class="rb-note">clock times at ${J.origin.name.replace(/, Hungary| \(.*\)/, '')}, local solar time</span>
+      <span class="rb-kv" title="${e.upper ? `Upper bound (the seat's share of a full flight): ${fmtKwh(e.upper)}. ` : ''}${e.note || ''}">Energy per passenger <b>${fmtKwh(e.pax)}</b></span>
+      <span class="tags">${kindTag}${estTag}${(J.J.chain?.flags || []).map((f) => `<span class="tag warn">${f}</span>`).join('')}</span></div>
+    ${ribbon(J)}`;
+  for (const s of $('routebar').querySelectorAll('.rb-seg')) { s.onmouseenter = () => globe.highlightLeg(+s.dataset.leg); s.onmouseleave = () => globe.highlightLeg(-1); s.onclick = () => { startJourney(); const go = () => { if (state.mode === 'play' && state.J) { jump(Math.min(+s.dataset.leg, state.J.beats.length - 1)); state.playing = true; } }; if (ready) go(); }; }
   globe.setTime(new Date(J.startUTC)); globe.drawRoute(J.legs); globe.frameRoute(J.legs);
+  { const ids = J.space ? [J.J.space.gate] : J.J.chain && J.J.chain.from_hub ? [J.J.chain.from_hub, J.J.chain.to_hub] : [];   // the journey's airports, named on the globe
+    globe.setRouteAirports(ids.map((id) => HUBS[id]).filter(Boolean).map((h) => ({ name: h.shown || h.name, lat: h.lat, lon: h.lon }))); }
 }
 
 // ------------------------------------------------------------------ playback
@@ -250,24 +363,30 @@ function startJourney() {
   buildTimeline(); enterBeat(0);
   document.body.classList.remove('clean', 'help'); inset = true; document.body.classList.add('hint'); clearTimeout(HUDS.hintT); HUDS.hintT = setTimeout(() => document.body.classList.remove('hint'), 9000);
 }
-function exitJourney() { document.body.classList.remove('clean', 'help', 'hint'); state.cruising = false; state.mode = 'plan'; state.playing = false; document.body.classList.remove('playing', 'ended'); activeScene = 'globe'; plan(); }
+function exitJourney() { lookReset(); document.body.classList.remove('clean', 'help', 'hint', 'emergency'); state.cruising = false; state.mode = 'plan'; state.playing = false; document.body.classList.remove('playing', 'ended'); activeScene = 'globe'; plan(); }
 const setSpeed = (s) => { state.speed = s; for (const x of document.querySelectorAll('[data-speed]')) x.classList.toggle('on', +x.dataset.speed === s); };
 const toggleClean = () => { inset = !document.body.classList.toggle('clean'); document.body.classList.remove('hint'); };
 const toggleHelp = (on) => document.body.classList.toggle('help', on);
 $('cleanBtn').onclick = toggleClean; $('showUi').onclick = toggleClean; $('helpBtn').onclick = () => toggleHelp(); $('helpClose').onclick = () => toggleHelp(false);
-$('exit').onclick = exitJourney; $('again').onclick = () => startJourney(); $('newtrip').onclick = exitJourney;
+$('exit').onclick = exitJourney; $('viewBtn').onclick = () => lookReset(); $('again').onclick = () => startJourney(); $('newtrip').onclick = exitJourney;
 $('play').onclick = () => { if (state.ended) { startJourney(); return; } state.playing = !state.playing; };
 $('prev').onclick = () => jump(Math.max(0, state.bi - (state.bt < 1.5 ? 1 : 0)));
 $('next').onclick = () => jump(Math.min(state.J.beats.length - 1, state.bi + 1));
 for (const b of document.querySelectorAll('[data-speed]')) b.onclick = () => setSpeed(+b.dataset.speed);
 function jump(i) { state.bi = i; state.bt = 0; state.ended = false; document.body.classList.remove('ended'); enterBeat(i); }
 let activeScene = 'globe';
+// Seams (test hook): every change of scene in a played journey, with the speed on each side and, when the city drive
+// hands over to the road, the trunk or the airport, whether the pod really was inside the port
+const SEAMS = [];
 function enterBeat(i) {
-  const J = state.J, b = J.beats[i], follows = state.lastBeat === i - 1 && activeScene === b.scene && b.scene !== 'hub'; if (!follows) fadeIn(); activeScene = b.scene; state.lastBeat = i; state.hold = 0; state.cruising = false; HUDS.beat = -1;   // two Gate beats in a row are two aircraft: a cut
+  const J = state.J, b = J.beats[i], follows = state.lastBeat === i - 1 && activeScene === b.scene && b.scene !== 'hub' && !b.info.em;
+  if (!follows && state.lastBeat === i - 1 && i > 0 && SEAMS.length < 5000) { const a = J.beats[i - 1]; const s = { trip: `${state.o}>${state.d}`, from: `${a.mode}/${a.scene}`, to: `${b.mode}/${b.scene}`, vEnd: state.lastSpeed ?? null, inPort: a.info && a.info.leaveTo ? scenes.street.inPort() : null }; SEAMS.push(s); state.seamOpen = s; } if (!follows) fadeIn(); activeScene = b.scene; state.lastBeat = i; state.hold = 0; state.cruising = false; HUDS.beat = -1;   // two Gate beats in a row are two aircraft: a cut
   if (b.scene === 'globe') {
     globe.drawRoute(J.legs);
   } else if (b.scene === 'street') scenes.street.enter(b.leg, { ...b.info, continuing: b.info.continuing && follows, follows, originName: J.origin.name });
+  else if (b.scene === 'air' && b.info.em) { scenes.air.sprintKmh = EMDATA.sprint_kmh || 450; scenes.air.setEmergency(b.info.em); scenes.air.enter(b.leg, { flip: !!b.info.flip, signLines: b.info.sign }); }
   else if (b.scene === 'air') {
+    scenes.air.setEmergency(null);
     const hop = b.mode === 'DOOR' ? J.beats[i + 1] : b.mode === 'ARRIVE' ? J.beats[i - 1] : b;
     if (!follows || scenes.air.leg !== hop.leg) scenes.air.enter(hop.leg, { flip: !!hop.info.flip, name: hop.info.flip ? J.dest.name : J.origin.name, arriving: !!hop.info.flip });
   }
@@ -278,7 +397,7 @@ function enterBeat(i) {
 }
 function beatSecs(b) { return b.secs / state.speed; }
 // a short fade from black softens each change of scene
-function fadeIn() { TRACE.cut = true; const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = 'opacity .45s ease'; f.style.opacity = '0'; })); }
+function fadeIn(camOnly) { if (camOnly) TRACE.camCut = true; else TRACE.cut = true; const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = 'opacity .45s ease'; f.style.opacity = '0'; })); }
 
 // ------------------------------------------------------------------ timeline and HUD
 function buildTimeline() {
@@ -294,14 +413,17 @@ function buildTimeline() {
   const J26 = J.J.y2026;
   $('cmp26').style.display = J26 ? '' : 'none';
   if (J26) {
-    const parts = J26.parts, order = ['access', 'preflight', 'flights', 'connections', 'arrival', 'transfer'];
-    const names = { access: 'getting to the airport', preflight: 'check-in, security, boarding', flights: 'in the air', connections: 'waiting for a connection', arrival: 'landing, immigration, bags', transfer: 'to the door' };
-    $('bar26').innerHTML = order.map((k) => `<i class="p26 ${k}" style="flex:${parts[k]} 1 0" title="${names[k]} · ${fmtHM(parts[k])}"></i>`).join('');
+    const parts = J26.parts, order = J26.order || ['access', 'preflight', 'flights', 'connections', 'arrival', 'transfer'];
+    const names = J26.names || { access: 'getting to the airport', preflight: 'check-in, security, boarding', flights: 'in the air', connections: 'waiting for a connection', arrival: 'landing, immigration, bags', transfer: 'to the door' };
+    $('bar26').innerHTML = order.map((k, i) => `<i class="p26 ${J26.order ? 'e' + i : k}" style="flex:${parts[k]} 1 0" title="${names[k]} · ${fmtHM(parts[k])}"></i>`).join('');
     $('tot26').textContent = (J26.estimate ? '≈ ' : '') + fmtHM(J26.min); state.names26 = names; state.order26 = order;
   }
   $('tot75').textContent = fmtHM(J.total); $('totTop').textContent = fmtHM(J.total);
-  { let e = 0; for (const b of J.beats) { b.e0 = e; b.pax = ['SP1O', 'DOCK', 'INSIDE', 'ARRIVE'].includes(b.mode) ? 0 : (b.leg.pod_kwh || 0) / OCC + (b.leg.seat_kwh || 0); e += b.pax; } }
-  $('trip').textContent = `${J.origin.name} → ${J.dest.name}`;
+  { let e = 0; const occ = J.emergency ? 1 : OCC; for (const b of J.beats) { b.e0 = e; b.pax = ['SP1O', 'DOCK', 'INSIDE', 'ARRIVE'].includes(b.mode) ? 0 : (b.leg.pod_kwh || 0) / occ + (b.leg.seat_kwh || 0); e += b.pax; } }
+  $('trip').textContent = J.emergency ? `Emergency · ${J.emergency.title} · ${J.origin.name} → ${J.dest.name}` : `${J.origin.name} → ${J.dest.name}`;
+  setText($('cmpCap'), J.emergency ? 'Same emergency, 2026' : 'Same trip, same moment');
+  setText($('capEta'), J.emergency ? 'Treatment in' : 'Arrives in'); setText($('capEn'), J.emergency ? 'Energy · the pod' : 'Energy · per passenger'); setText($('endCap'), J.emergency ? 'Patient in treatment' : 'Journey complete');
+  if (J.emergency) { setText($('vWho'), J.emergency.person); ECG.t = 0; ECG.J = null; }
 }
 function updateTimeline() {
   const segs = $('tl').children; for (let i = 0; i < segs.length; i++) { segs[i].classList.toggle('on', i === state.bi); segs[i].classList.toggle('done', i < state.bi); }
@@ -322,7 +444,7 @@ const fmtAlt = (m) => m >= 99500 ? [fmtInt(m / 1000), 'km'] : m >= 1000 ? [(m / 
 function hud(dt) {
   const J = state.J, b = J.beats[state.bi], l = b.leg, m = MODE[b.mode] || { name: 'Arrival', color: '#FFB347', short: 'Door' };
   const p = clamp(state.bt / beatSecs(b), 0, 1), t = simMinutes();
-  setText($('clk'), fmtClock(t));
+  setText($('clk'), fmtClock(t)); if (J.emergency) vitals(b, p, dt);
   if (HUDS.seg !== $('tl').children[state.bi]) { if (HUDS.seg) HUDS.seg.style.setProperty('--p', '0'); HUDS.seg = $('tl').children[state.bi]; }
   if (HUDS.seg) HUDS.seg.style.setProperty('--p', p.toFixed(2));
   $('tripFill').style.width = `${(clamp(t / J.total, 0, 1) * 100).toFixed(1)}%`;
@@ -332,11 +454,11 @@ function hud(dt) {
   const comp = b.leg.min > 0 ? b.leg.min * 60 / beatSecs(b) : 0;
   setText($('comp'), comp > 0 ? `time ×${fmtInt(comp)}` : 'real time');
   const utc = J.startUTC + t * 60e3, left = Math.max(0, J.total - t);
-  setText($('eta'), left > .5 ? `arrives in ${fmtHM(left)}` : 'arrived');
+  setText($('eta'), left > .5 ? `${J.emergency ? 'treatment in' : 'arrives in'} ${fmtHM(left)}` : J.emergency ? 'in treatment' : 'arrived');
   const locHtml = `${J.origin.name.replace(' village, Hungary', '')} <b>${localSolar(utc, J.origin.lon)}</b>` + (J.dest.lat !== undefined ? ` · ${J.dest.name} <b>${localSolar(utc, J.dest.lon)}</b>` : '') + '<small>local solar time</small>';
   if (HUDS.loc !== locHtml) { HUDS.loc = locHtml; $('loc').innerHTML = locHtml; }
   // ---- the "now" card: what is happening, in plain words, and what comes next
-  const tel = telemetry(b, p);
+  const tel = telemetry(b, p); state.lastSpeed = tel.speed; if (state.seamOpen) { state.seamOpen.vStart = tel.speed; state.seamOpen = null; }
   if (newBeat) {
     $('legcard').style.setProperty('--c', m.color); $('dock').style.setProperty('--c', m.color); $('lcIco').innerHTML = icon(b.mode);
     setText($('lcMode'), b.mode === 'ARRIVE' ? 'Arrival · road mode' : m.name); setText($('lcStep'), `step ${state.bi + 1} of ${J.beats.length}`); setText($('lcLabel'), l.label);
@@ -348,7 +470,8 @@ function hud(dt) {
   const rows = [
     ['Time for this step', b.mode === 'ARRIVE' || b.mode === 'INSIDE' ? 'included above' : fmtHM(l.min)],
     l.km > 0 ? ['Distance', `${fmtInt(l.km)} km`] : null,
-    ['Energy, this step', orbital ? 'not in the timing model' : b.pax > 0 ? `${fmtKwh(b.pax)} per passenger` : '—'],
+    l.today_short ? ['On scene today', l.today_short] : null,
+    ['Energy, this step', orbital ? 'not in the timing model' : b.pax > 0 ? `${fmtKwh(b.pax)} ${J.emergency ? 'for the pod' : 'per passenger'}` : '—'],
   ].filter(Boolean);
   const rowsHtml = rows.map(([k, v]) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`).join('');
   if (HUDS.rows !== rowsHtml) { HUDS.rows = rowsHtml; $('lcRows').innerHTML = rowsHtml; }
@@ -362,7 +485,7 @@ function hud(dt) {
   const [an, au] = tel.altText || fmtAlt(Math.max(0, tel.alt || 0)); setText($('gAlt'), an); setText($('gAltU'), au); setText($('gAltSub'), tel.altSub || '');
   const ctx = tel.ctx || 'gnd'; if (HUDS.ctx !== ctx) { HUDS.ctx = ctx; $('ladder').style.display = ctx === 'ladder' ? 'block' : 'none'; $('profile').style.display = ctx === 'profile' ? 'block' : 'none'; $('gnd').style.display = ctx === 'gnd' ? 'flex' : 'none'; }
   if (ctx === 'ladder') $('ladPod').style.bottom = `${ladderY(tel.alt || 0)}%`;
-  else if (ctx === 'profile') drawProfile(l, flightS(p));
+  else if (ctx === 'profile') drawProfile(l, flightS(p, l));
   else { setText($('gndT'), tel.ground ? tel.ground[0] : ''); setText($('gndD'), tel.ground ? tel.ground[1] : ''); }
   // ---- three tiles: this step, the whole trip, the energy
   const prog = tel.prog ?? p;
@@ -377,30 +500,123 @@ function hud(dt) {
   if (y) {
     let acc = 0, where = '';
     for (const k of state.order26) { if (t < acc + y.parts[k]) { where = state.names26[k]; break; } acc += y.parts[k]; }
-    setText($('where26'), t >= y.min ? 'a 2026 traveller would have arrived by now' : `a 2026 traveller would still be ${where}`);
+    setText($('where26'), J.emergency ? (t >= y.min ? 'in 2026, treatment would have started by now' : `in 2026 the ${y.who} would still be ${where}`) : t >= y.min ? 'a 2026 traveller would have arrived by now' : `a 2026 traveller would still be ${where}`);
     const l26 = y.min - t; setText($('left26'), l26 > 0 ? `${fmtHM(l26)} still to go for them` : '');
   }
 }
+// ---- the implant's live readings during an emergency. They follow the patient's course minute by minute (keyframes per
+// situation, with a little beat-to-beat wobble), the ECG trace shows the rhythm, and every treatment goes into a log.
+const ECG = { t: 0, ctx: null, mon: null, mctx: null, course: null, J: null };
+const mmss = (m) => `${String(Math.floor(m)).padStart(2, '0')}:${String(Math.floor((m % 1) * 60)).padStart(2, '0')}`;
+function course(J) {
+  const sc = J.emergency, B = J.beats, det = B[0].leg.min, inT = B[1].t0, care = B[2].t0, out = B[3].t0, hand = B[4].t0, end = J.total, hop = B[3].leg.min;
+  const K = (t, hr, sys, dia, spo2, temp, r) => [t, { hr, sys, dia, spo2, temp, r }];
+  if (sc.id === 'heart_csorvas') return {
+    keys: [K(0, 76, 128, 82, 98, 36.6, 'sinus'), K(.35, 104, 106, 70, 95, 36.6, 'stemi'), K(det, 112, 92, 60, 93, 36.6, 'stemi'), K(care + 1.4, 110, 94, 61, 93, 36.6, 'stemi'),
+      K(care + 3, 104, 98, 63, 96, 36.6, 'stemi'), K(out + 3, 96, 104, 66, 97, 36.6, 'stemi'), K(end, 92, 108, 68, 97, 36.6, 'stemi')],
+    log: [[0, 'Crushing chest pain in the garden'], [det, 'Implant: ST elevation · heart attack · alarm'], [det + .17, 'Hive: medical pod sent · cath lab team called'], [inT + .5, 'The hospital has her ECG and records'],
+      [care + .55, 'Paramedic with her'], [care + 1.4, 'Aspirin 300 mg · oxygen'], [out + .8, 'In the pod: drip in · heparin · pain relief'], [hand, 'Handover · straight to the cath lab']] };
+  if (sc.id === 'arrest_london') {
+    const shock1 = sc.first_shock_min || 2.3, rosc = out + hop * .5;
+    return {
+      keys: [K(0, 74, 132, 84, 98, 36.8, 'sinus'), K(.04, 0, 0, 0, 0, 36.8, 'vf'), K(.8, 0, 0, 0, 0, 36.8, 'cpr'), K(shock1, 0, 0, 0, 0, 36.8, 'vf'), K(shock1 + .12, 0, 0, 0, 0, 36.8, 'cpr'),
+        K(rosc, 124, 82, 50, 90, 36.7, 'sinus'), K(rosc + 2, 112, 96, 60, 94, 36.7, 'sinus'), K(end, 98, 104, 66, 96, 36.7, 'sinus')],
+      log: [[0, 'He collapses while gardening'], [.17, 'Implant: ventricular fibrillation · no pulse · alarm'], [.33, 'Hive: AED drone, medical pod, two first-aiders'], [.8, 'A first-aider starts CPR'],
+        [shock1, 'AED drone: shock 1 · still fibrillating'], [care + .55, 'Paramedic: shock 2 · adrenaline'], [care + 2.55, 'Chest-compression machine on · load and go'],
+        [rosc - .06, 'In the pod: shock 3'], [rosc, 'His heart restarts · pulse back'], [rosc + .6, 'Ventilated · amiodarone · ECG to the cath lab'], [hand, 'Handover · cath lab']], rosc };
+  }
+  if (sc.id === 'bleed_silverton') return {
+    keys: [K(0, 78, 122, 78, 98, 36.6, 'sinus'), K(.5, 128, 84, 52, 95, 36.4, 'tachy'), K(care + .3, 142, 76, 44, 94, 36.0, 'tachy'), K(care + 1.6, 138, 78, 46, 94, 35.9, 'tachy'),
+      K(out + .6, 134, 80, 48, 95, 35.9, 'tachy'), K(out + 4.5, 116, 94, 58, 96, 36.0, 'tachy'), K(end, 106, 102, 64, 97, 36.2, 'sinus')],
+    log: [[0, 'A cutting blade slips · heavy bleeding'], [.5, 'Implant: pulse racing, pressure falling · alarm'], [.67, 'Hive: medical pod from Broken Hill, blood aboard'], [care + .55, 'Paramedic with him'],
+      [care + 1.3, 'Tourniquet on · the bleeding stops'], [out + .5, 'In the pod: blood transfusion running · tranexamic acid'], [hand, 'Handover · trauma bay']] };
+  return {
+    keys: [K(0, 140, 86, 50, 96, 39.4, 'tachy'), K(det, 152, 78, 44, 94, 40.1, 'tachy'), K(out + .6, 155, 77, 43, 94, 40.2, 'tachy'), K(end, 156, 76, 42, 93, 40.2, 'tachy')],
+    log: [[0, 'Fever, fast breathing, cold hands'], [det, 'Implant: sepsis pattern · alarm'], [det + .17, 'Hive diverts the nearest pod · a children’s doctor on video'], [care + .3, 'Sofía and her mother aboard'],
+      [out + .6, 'Doctor on video: keep her flat, legs raised'], [out + 1.4, 'The hospital prepares antibiotics and fluids'], [hand, 'Antibiotics and fluids start']] };
+}
+function vitalsAt(C, t) {
+  const ks = C.keys; let i = 0; while (i < ks.length - 1 && ks[i + 1][0] <= t) i++;
+  const [ta, a] = ks[i], [tb, b] = ks[Math.min(i + 1, ks.length - 1)], k = tb > ta ? smooth(clamp((t - ta) / (tb - ta), 0, 1)) : 0;
+  const v = {}; for (const f of ['hr', 'sys', 'dia', 'spo2', 'temp']) v[f] = lerp(a[f], b[f], k); v.r = a.r;
+  if (v.hr > 0) { v.hr += 2.2 * Math.sin(t * 9.1) + 1.3 * Math.sin(t * 23.7); v.sys += 1.6 * Math.sin(t * 6.3); v.dia += 1.1 * Math.sin(t * 7.9); v.spo2 += .4 * Math.sin(t * 5.1); }
+  return v;
+}
+function wave(r, s, hr) {
+  if (r === 'vf') return .35 * Math.sin(s * 31) + .25 * Math.sin(s * 47 + 1.3) + .15 * Math.sin(s * 19 + .4);
+  if (r === 'cpr') { const c = (s * 110 / 60) % 1; return .75 * Math.pow(Math.sin(Math.PI * c), 2) - .3 + .08 * Math.sin(s * 37); }   // compressions at 110 a minute, over the fibrillation
+  const per = 60 / Math.max(40, hr), n = Math.floor(s / per), ph = (s % per) / per, g = (m, w, a) => a * Math.exp(-((ph - m) * (ph - m)) / (2 * w * w));
+  if (r === 'stemi' && n % 7 === 3) return g(.3, .03, 1.1) - g(.38, .04, .5) + g(.6, .06, -.25);     // an extra beat now and then
+  return g(.12, .025, .12) - g(.29, .008, .15) + g(.31, .01, 1) - g(.335, .009, .3) + g(.55, .05, .25) + (r === 'stemi' && ph > .34 && ph < .58 ? .22 : 0);
+}
+function drawTrace(x, W, H, r, hr, lw) {
+  x.strokeStyle = '#ff6b6b'; x.lineWidth = lw; x.shadowColor = '#ff6b6b'; x.shadowBlur = 6; x.beginPath();
+  for (let i = 0; i <= W; i += 2) { const s = ECG.t - 3 + 3 * i / W, y = H * .62 - wave(r, s, hr) * H * .45; if (i) x.lineTo(i, y); else x.moveTo(i, y); }
+  x.stroke(); x.shadowBlur = 0;
+}
+function vitals(b, p, dt) {
+  const J = state.J, sc = J.emergency;
+  if (ECG.J !== J) { ECG.J = J; ECG.course = course(J); ECG.t = 0; }
+  const C = ECG.course, t = simMinutes(), v = vitalsAt(C, t), dead = v.r === 'vf' || v.r === 'cpr';
+  const lastT = C.log.filter(([tt]) => tt <= t), care = lastT.length > (sc.id === 'arrest_london' ? 5 : 4);
+  setText($('vHr'), dead ? '—' : `${Math.round(v.hr)}`); setText($('vBp'), dead ? '—' : `${Math.round(v.sys)}/${Math.round(v.dia)}`); setText($('vSp'), dead ? '—' : `${Math.round(v.spo2)}%`); setText($('vTe'), `${v.temp.toFixed(1)}°`);
+  const alarm = t >= C.log[1][0];
+  setText($('vFlag'), dead ? (v.r === 'cpr' ? 'No pulse · CPR running, compressions 110 a minute' : 'Ventricular fibrillation · no pulse') : !alarm ? 'Readings changing · the implant is checking' : C.rosc && t >= C.rosc ? 'Pulse back · readings streamed to the hospital' : care ? 'Under care · readings streamed to the hospital' : `ALERT · ${sc.vitals.flag}`);
+  $('vitals').classList.toggle('alarm', alarm && !care);
+  const logH = lastT.slice(-4).reverse().map(([tt, s], i) => `<div${i ? '' : ' class="new"'}><em>${mmss(tt)}</em>${s}</div>`).join('');
+  if (ECG.logH !== logH) { ECG.logH = logH; $('vLog').innerHTML = logH; }
+  // trace: 3 s across the panel
+  const c = $('ecg'); if (!ECG.ctx) ECG.ctx = c.getContext('2d'); const x = ECG.ctx, W = c.width, H = c.height; ECG.t += state.playing ? dt : 0;
+  x.clearRect(0, 0, W, H); x.strokeStyle = 'rgba(255,91,91,.12)'; x.lineWidth = 1; for (let gx = 0; gx < W; gx += 32) { x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, H); x.stroke(); }
+  drawTrace(x, W, H, v.r, v.hr, 2.4);
+  // the monitor inside the pod: the same trace with the numbers, on a screen the paramedic can see
+  if (!ECG.mon) { ECG.mon = document.createElement('canvas'); ECG.mon.width = 512; ECG.mon.height = 256; ECG.mctx = ECG.mon.getContext('2d'); scenes.air.setMonitor(ECG.mon); }
+  const m = ECG.mctx; m.fillStyle = '#050a10'; m.fillRect(0, 0, 512, 256); m.save(); m.translate(10, 18); drawTrace(m, 340, 150, v.r, v.hr, 3); m.restore();
+  m.fillStyle = '#7fffb0'; m.font = '600 44px Bahnschrift, Segoe UI, sans-serif'; m.fillText(dead ? '—' : `${Math.round(v.hr)}`, 370, 70); m.font = '400 18px Bahnschrift, Segoe UI, sans-serif'; m.fillText('HR', 370, 30);
+  m.fillStyle = '#ffd166'; m.font = '600 30px Bahnschrift, Segoe UI, sans-serif'; m.fillText(dead ? '—' : `${Math.round(v.sys)}/${Math.round(v.dia)}`, 370, 140); m.fillStyle = '#7fd4ff'; m.fillText(dead ? '—' : `${Math.round(v.spo2)}%`, 370, 205);
+  m.fillStyle = '#93aac0'; m.font = '400 18px Bahnschrift, Segoe UI, sans-serif'; m.fillText(`${sc.person.split(',')[0]} · ${mmss(t)}`, 14, 238);
+  scenes.air.monitorDirty = true;
+}
 function ladderY(a) { const pts = [0, 150, 300, 600, 1500, 3000, 4200]; for (let i = 0; i < pts.length - 1; i++) if (a <= pts[i + 1]) return (i + (a - pts[i]) / (pts[i + 1] - pts[i])) / (pts.length - 1) * 100; return 100; }
-function flightS(p) { return easeInOut(seg(p, .06, .94)); }
+// How far along its path the aircraft is at playback fraction p. An HX-5 that has to cross land spends longer on those
+// stretches, in the model's own ratio of speeds (Mach 5 cruise against subsonic), so the playback keeps true proportions.
+const HX5_KMH = (DATA.hx5 && DATA.hx5.cruise_kmh) || 5382, HX5_SUB_KMH = (DATA.hx5 && DATA.hx5.subsonic_kmh) || 900;
+function flightS(p, l) {
+  const u = easeInOut(seg(p, .06, .94));
+  if (!l || l.mode !== 'HX5' || !l.flight || !l.flight.subsonic) return u;
+  if (!l._warp) {                                                    // cumulative time over the path, normalised
+    const N = 400, T = [0]; for (let i = 1; i <= N; i++) { const k = hx5Sub(l, (i - .5) / N); T.push(T[i - 1] + 1 / lerp(HX5_KMH, HX5_SUB_KMH, k)); }
+    for (let i = 0; i <= N; i++) T[i] /= T[N]; l._warp = T;
+  }
+  const T = l._warp, N = T.length - 1; let lo = 0, hi = N;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] < u) lo = m; else hi = m; }
+  return (lo + (u - T[lo]) / Math.max(1e-9, T[hi] - T[lo])) / N;
+}
 // What the instruments show for the step being played: speed (km/h) with the dial's scale and a line under it,
 // height (m) with its context, the words for what is happening, and how far through the step we are.
 function telemetry(b, p) {
   const l = b.leg;
   if (b.scene === 'street') {
     const s = scenes.street.telemetry(), S = scenes.street.self;
-    const phase = b.mode === 'DOOR' ? (S.phase === 'park' ? 'At the door · everyone gets in, bags in the cassette' : 'Pulling out of the kerb bay') : S.phase === 'arrive' ? (S.pullT > 3.2 ? 'At the door · you have arrived' : 'Pulling in at the destination door') : `Road mode · ${s.why}`;
+    const phase = S.port && S.phase === 'arrive' ? `Road mode · ${s.why}` : b.mode === 'DOOR' ? (S.phase === 'park' ? 'At the door · everyone gets in, bags in the cassette' : S.phase === 'pull' ? 'Pulling out of the kerb bay' : `Road mode · ${s.why}`) : S.phase === 'arrive' ? (S.pullT > 3.2 ? 'At the door · you have arrived' : 'Pulling in at the destination door') : `Road mode · ${s.why}`;
     return { speed: s.speed, max: 60, sub: s.speed < 1 ? 'standing' : 'city limit 50 km/h', phase, ground: ['Street level', 'on its wheels · every traffic rule followed'] };
+  }
+  if (b.scene === 'air' && b.info.em && !['IN', 'OUT'].includes(b.info.em.kind)) {
+    const s = scenes.air.telemetry(), sc = b.info.em.sc, k = b.info.em.kind;
+    return { speed: s.speed || 0, max: 60, sub: k === 'CARE' ? 'on the drive' : k === 'HAND' ? 'on the hospital pad' : 'the pod is on its way', phase: s.phase,
+      ground: k === 'SOS' ? ['Implant alarm', `${sc.condition} · ${sc.responder} dispatched`] : k === 'CARE' ? ['At the house', sc.responder === 'medical pod' ? 'paramedic with the patient' : 'a doctor watches by video'] : [sc.hospital.name, sc.hospital.what] };
   }
   if (b.scene === 'air') {
     const s = scenes.air.telemetry();
-    if (s.alt === undefined) return { speed: s.speed, max: 60, sub: 'on the drive', phase: s.phase, ground: ['Garden level', 'the landing pad is at the end of the drive'] };
-    return { speed: s.speed, alt: s.alt, max: 300, sub: 'cruise 250 km/h', phase: s.phase, ctx: 'ladder', altSub: s.alt > 20 ? s.layer : 'on the pad' };
+    if (s.alt === undefined) return { speed: s.speed, prog: s.prog, max: 60, sub: 'on the drive', phase: s.phase, ground: ['Garden level', 'the landing pad is at the end of the drive'] };
+    const sprint = b.info.em ? EMDATA.sprint_kmh || 450 : 0;
+    const hop = l.kmh || SPD.air_kmh;
+    return { speed: s.speed, alt: s.alt, prog: s.prog, max: sprint ? 500 : hop > 300 ? 400 : 300, sub: sprint ? `emergency sprint ${sprint} km/h` : `cruise ${hop} km/h`, phase: s.phase, ctx: 'ladder', altSub: s.alt > 20 ? s.layer : 'on the pad' };
   }
   if (b.scene === 'corridor') {
     const s = scenes.corridor.telemetry();
-    return { speed: s.speed, alt: s.maglev && s.speed > 45 ? 9 : 0, max: s.maglev ? 600 : 300, sub: s.maglev ? (s.lev > .5 ? 'on its own maglev' : 'on its wheels') : 'on its wheels', phase: s.phase, altSub: s.maglev ? 'road deck on pylons' : 'ground level',
-      ground: [s.lane, s.maglev ? (s.lev > .5 ? 'magnet skids carry the pod · wheels up' : 'wheels down · lift-off at about 50 km/h') : 'dual carriageway · 250 km/h'] };
+    return { speed: s.speed, prog: s.prog, alt: s.maglev && s.speed > 45 ? 9 : 0, max: s.maglev ? (SPD.hs_kmh > 560 ? 700 : 600) : (SPD.trunk_kmh > 260 ? 350 : 300), sub: s.maglev ? (s.lev > .5 ? 'on its own maglev' : 'on its wheels') : 'on its wheels', phase: s.phase, altSub: s.maglev ? 'road deck on pylons' : 'ground level',
+      ground: [s.lane, s.maglev ? (s.lev > .5 ? 'magnet skids carry the pod · wheels up' : 'wheels down · lift-off at about 50 km/h') : `dual carriageway · ${SPD.trunk_kmh} km/h`] };
   }
   if (b.scene === 'hub') {
     const s = scenes.hub.telemetry(), ac = s.who === 'aircraft';
@@ -412,13 +628,13 @@ function telemetry(b, p) {
     return { speed: p < .3 ? 18 : 5, max: 60, sub: p < .3 ? 'the lift down the end wall' : 'on foot', phase: ph, altText: ['0.93', 'g'], altSub: 'spin gravity · 1 turn a minute', ground: [`Station time ${sT.clock} · ${sT.night ? 'night' : 'day'}`, sT.night ? 'the sky light on the spine is dimmed to moonlight' : 'sky light on the spine · the land is 830 m from the axis'] };
   }
   if (b.scene === 'globe') {
-    const s = flightS(p), alt = altitudeProfile(l)(s) * 1000, ramp = Math.min(smooth(s / .08), smooth((1 - s) / .08));
-    const ph = { HX5: 'Mach 5 at 26 km, over sea', QSA: 'Mach 1.7 at 17 km', SP1: 'Runway take-off · suborbital arc · profile illustrative', SP1O: sp1oCruiseShare(l) && s < sp1oCruiseShare(l) ? 'Hypersonic cruise to the equator · about Mach 8 at 32 km, turning on its wings' : sp1oCruiseShare(l) ? 'Over the equator · rocket climb to the ring of stations, 500 km' : 'Runway on the equator · straight up to the ring of stations, 500 km' }[b.mode];
+    const s = flightS(p, l), alt = altitudeProfile(l)(s) * 1000, ramp = Math.min(smooth(s / .08), smooth((1 - s) / .08)), slow = hx5Sub(l, s);
+    const ph = { HX5: slow > .5 ? `Over land · subsonic at ${HX5_SUB_ALT} km, ${fmtInt(HX5_SUB_KMH)} km/h · Mach 5 only over sea and the poles` : 'Mach 5 at 26 km, over sea', QSA: 'Mach 1.7 at 17 km', SP1: 'Runway take-off · suborbital arc · profile illustrative', SP1O: sp1oCruiseShare(l) && s < sp1oCruiseShare(l) ? 'Hypersonic cruise to the equator · about Mach 8 at 32 km, turning on its wings' : sp1oCruiseShare(l) ? 'Over the equator · rocket climb to the ring of stations, 500 km' : 'Runway on the equator · straight up to the ring of stations, 500 km' }[b.mode];
     let speed, sub, max;
-    if (b.mode === 'HX5') { speed = 5382 * ramp; max = 6000; sub = `Mach ${(speed / 1076).toFixed(1)}`; }
+    if (b.mode === 'HX5') { speed = lerp(HX5_KMH, HX5_SUB_KMH, slow) * ramp; max = 6000; sub = `Mach ${(speed / lerp(1076, 1060, slow)).toFixed(slow > .5 ? 2 : 1)}${slow > .5 ? ' · subsonic over land' : ''}`; }
     else if (b.mode === 'QSA') { speed = 1807 * ramp; max = 2400; sub = `Mach ${(speed / 1062).toFixed(1)}`; }
     else if (b.mode === 'SP1') { const th = Math.min(Math.PI, (l.km || 8000) / 6371), q = Math.sin(th / 2); speed = Math.sqrt(62.5 * 2 * q / (1 + q)) * 3600 * ramp; max = 28000; sub = `${(speed / 3600).toFixed(1)} km/s`; }   // lowest-energy arc for the range (illustrative)
-    else { const c = sp1oCruiseShare(l); if (s < c) { speed = SP1O_CRUISE_KMH * smooth(s / Math.min(.3 * c, .06)); max = 28000; sub = `Mach ${(speed / 1088).toFixed(1)} · air-breathing`; } else { speed = lerp(c ? SP1O_CRUISE_KMH : 0, 27400, smooth(Math.min(1, (s - c) / (1 - c) * 1.15))); max = 28000; sub = `${(speed / 3600).toFixed(1)} km/s of 7.6 · rocket climb`; } }
+    else { const c = sp1oCruiseShare(l); if (s < c) { speed = SP1O_CRUISE_KMH * smooth(s / Math.min(.3 * c, .06)); max = 28000; sub = `Mach ${(speed / 1088).toFixed(1)} · air-breathing`; } else { speed = lerp(c ? SP1O_CRUISE_KMH : 0, 27400, smooth(Math.min(1, (s - c) / (1 - c) * 1.15))); max = 28000; sub = `${(speed / 3600).toFixed(1)} km/s · rocket climb`; } }
     return { speed, alt, max, sub, prog: s, ctx: 'profile', phase: state.cruising ? scenes.cruise.telemetry().phase || ph : ph, altSub: { HX5: 'cruise 26 km', QSA: 'cruise 17 km', SP1: 'space begins at 100 km', SP1O: 'the stations fly at 500 km' }[b.mode] };
   }
   return {};
@@ -444,13 +660,13 @@ function cruiseBeat(b, p, dt, utc) {
     if (on) { const ahead = v2ll(_v.clone().normalize().add(_f.clone().multiplyScalar(.02))); scenes.cruise.enter(b.leg, { lat: here[0], lon: here[1], lat2: ahead[0], lon2: ahead[1] }); }
   }
   if (!on) return;
-  const f = altitudeProfile(b.leg), s = flightS(p), alt = f(s);
-  scenes.cruise.update(state.playing ? dt : 0, { alt, climb: clamp((f(Math.min(1, s + .03)) - f(Math.max(0, s - .03))) / (Math.max(alt, 12) * .5), -1, 1), day: dayFactor(utc, here[0], here[1]) });
+  const f = altitudeProfile(b.leg), s = flightS(p, b.leg), alt = f(s);
+  scenes.cruise.update(state.playing ? dt : 0, { alt, slow: hx5Sub(b.leg, s), climb: clamp((f(Math.min(1, s + .03)) - f(Math.max(0, s - .03))) / (Math.max(alt, 12) * .5), -1, 1), day: dayFactor(utc, here[0], here[1]) });
 }
 function globeBeat(b, p, dt) {
   const J = state.J, l = b.leg;
   const P = globe.legPaths?.[J.legs.indexOf(l)] || globe.legPath(l); if (!P) return;
-  const s = flightS(p);
+  const s = flightS(p, l);
   globe.setTime(new Date(J.startUTC + (b.t0 + p * l.min) * 60e3));
   P(s, _v); P(Math.min(1, s + .004), _f); _f.sub(_v).normalize(); _u.copy(_v).normalize();
   globe.vehicle.visible = true; globe.vehicle.position.copy(_v);
@@ -471,7 +687,7 @@ function globeBeat(b, p, dt) {
 let last = performance.now(), inset = true;
 function resize() { applyQuality(); }
 window.addEventListener('resize', resize); resize();
-const PERF = { n: 0, js: 0, gap: 0, max: 0 };
+const PERF = { n: 0, js: 0, gap: 0, max: 0 }, SAMPLE = { on: false, rows: [] };
 function frame(now) {
   const raw = now - last, t0 = performance.now();
   const dt = clamp((now - last) / 1000, 0, .05); last = now;   // the first frame's timestamp can precede the script's clock
@@ -480,6 +696,11 @@ function frame(now) {
   if (state.mode === 'play' && state.J) step(dt);
   else { globe.cam.script = null; if (!dragging) globe.cam.tLon += dt * .6; }
   render(dt, w, h, aspect);
+  if (SAMPLE.on && state.mode === 'play' && state.J && SAMPLE.rows.length < 60000) {   // test hook: one row a frame for the smoothness audit
+    const b = state.J.beats[state.bi], sc = state.cruising ? scenes.cruise : scenes[activeScene], P = sc && (sc.pod || sc.craft), cam = sc ? sc.camera : globe.camera;
+    if (P) P.getWorldPosition(_tp); else if (activeScene === 'globe') _tp.copy(globe.vehicle.position); else _tp.set(0, 0, 0);
+    SAMPLE.rows.push([+raw.toFixed(2), b.mode, +clamp(state.bt / beatSecs(b), 0, 1).toFixed(4), state.cruising ? 'cruise' : activeScene, +_tp.x.toFixed(3), +_tp.y.toFixed(3), +_tp.z.toFixed(3), +cam.position.x.toFixed(3), +cam.position.y.toFixed(3), +cam.position.z.toFixed(3), state.speed, state.bi, P ? P.visible : 0]);
+  }
   PERF.js += performance.now() - t0;
   requestAnimationFrame(frame);
 }
@@ -494,7 +715,8 @@ function trace(b, p, dt) {
     if (d > 4 && v > 3 * TRACE.v + 60 && TRACE.jumps.length < 40) TRACE.jumps.push(`${b.mode} (${b.scene}) p=${p.toFixed(3)}: the pod moved ${d.toFixed(1)} m in one frame`);
     TRACE.v = Math.max(v, TRACE.v * .8); TRACE.frames++;
     const dc = sc.camera.position.distanceTo(TRACE.lastC), vc = dc / (dt * state.speed);
-    if (++TRACE.n > 3 && dc > 6 && vc > 3 * Math.max(TRACE.vc, TRACE.v) + 90 && TRACE.jumps.length < 40) TRACE.jumps.push(`${b.mode} (${b.scene}) p=${p.toFixed(3)}: the camera moved ${dc.toFixed(1)} m in one frame`);
+    if (TRACE.camCut) { TRACE.camCut = false; TRACE.vc = 0; TRACE.n = 0; }   // a cut of the camera only (inside the pod and out): the pod's own motion is still checked
+    else if (++TRACE.n > 3 && dc > 6 && vc > 3 * Math.max(TRACE.vc, TRACE.v) + 90 && TRACE.jumps.length < 40) TRACE.jumps.push(`${b.mode} (${b.scene}) p=${p.toFixed(3)}: the camera moved ${dc.toFixed(1)} m in one frame`);
     TRACE.vc = Math.max(vc, TRACE.vc * .8);
   } else TRACE.v = TRACE.vc = TRACE.n = 0;
   TRACE.cut = false; TRACE.scene = b.scene; TRACE.last.copy(_tp); TRACE.lastC.copy(sc.camera.position);
@@ -517,6 +739,8 @@ function step(dt) {
   const day = dayFactor(utc, loc[0], loc[1]);
   const sim = state.playing ? dt * 3 * state.speed : 0;          // seconds of street traffic to simulate this frame
   if (b.scene === 'street') { scenes.street.setDaylight(day); scenes.street.update(dt, p, sim); }
+  else if (b.scene === 'air' && b.info.em && !['IN', 'OUT'].includes(b.info.em.kind)) { scenes.air.setDaylight(day); scenes.air.updateEm(state.playing ? dt : 0, b.info.em.kind, p); }
+  else if (b.scene === 'air' && b.info.em) { scenes.air.setDaylight(day); scenes.air.update(state.playing ? dt : 0, p, 1, false); if (scenes.air.cutReq) { scenes.air.cutReq = false; fadeIn(true); } }
   else if (b.scene === 'air') { scenes.air.setDaylight(day); scenes.air.update(state.playing ? dt : 0, b.mode === 'DOOR' ? 0 : 1 * (b.mode === 'ARRIVE' ? 1 : p), b.mode === 'DOOR' ? p : b.mode === 'ARRIVE' ? .999 - p * .6 : 1, b.mode === 'ARRIVE'); }
   else if (b.scene === 'corridor') { scenes.corridor.setDaylight(day); scenes.corridor.update(state.playing ? dt : 0, p); }
   else if (b.scene === 'hub') { scenes.hub.setDaylight(day); scenes.hub.update(state.playing ? dt : 0, p); }
@@ -527,6 +751,35 @@ function step(dt) {
   hud(dt);
   $('play').classList.toggle('paused', !state.playing);
 }
+// ---- look around during a journey. Until you touch it, the camera is the scene's own. The first drag hands it to
+// you: from then on it orbits the subject (the pod or the aircraft when they are in view, else the point the scene is
+// looking at) at the angle you set, and it stays there, through the scene's own moves and into the next step. The
+// distance is the scene's own framing times your zoom. Double-click, C or the reset button gives the camera back.
+// The scene's camera is moved only for drawing and put back afterwards, so its own motion and the jump checks are
+// untouched.
+const LOOK = { free: false, az: 0, el: .3, zoom: 1, drag: false, init: false };
+const _lp = V3(), _lf = V3(), _lo = V3(), _le = V3(), _ln = V3(), _lu = V3(), _Y = V3(0, 1, 0);
+function lookAround(cam, focusObj, dt, globeUp = null, minY = null) {
+  if (!LOOK.free && Math.abs(LOOK.zoom - 1) < 1e-4) return null;
+  const saved = [cam.position.clone(), cam.quaternion.clone(), cam.up.clone()];
+  cam.getWorldDirection(_lf); let D = 14, haveSubject = false;
+  if (focusObj && focusObj.visible) { focusObj.getWorldPosition(_lp); const d = _lp.distanceTo(cam.position); if (d > .3 && d < 2e4) { D = d; haveSubject = true; } }
+  if (!haveSubject) _lp.copy(cam.position).addScaledVector(_lf, D);
+  // the local frame: up, and a level east/north (world axes in the scenes; on the globe, the vehicle's own horizon)
+  _lu.copy(globeUp || _Y); _le.crossVectors(Math.abs(_lu.y) > .98 ? V3(0, 0, 1) : _Y, _lu).normalize(); if (!globeUp) _le.set(1, 0, 0); _ln.crossVectors(_le, _lu).normalize(); if (!globeUp) _ln.set(0, 0, 1);
+  if (!LOOK.init) {                                                                  // take over from where the scene's camera is now
+    _lo.copy(cam.position).sub(_lp).normalize(); LOOK.az = Math.atan2(_lo.dot(_le), _lo.dot(_ln)); LOOK.el = Math.asin(clamp(_lo.dot(_lu), -1, 1)); LOOK.init = true;
+  }
+  if (LOOK.free) {
+    const el = clamp(LOOK.el, globeUp ? .05 : -.25, 1.45), r = D * LOOK.zoom, c = Math.cos(el);
+    _lo.copy(_le).multiplyScalar(c * Math.sin(LOOK.az)).addScaledVector(_ln, c * Math.cos(LOOK.az)).addScaledVector(_lu, Math.sin(el)).multiplyScalar(r);
+  } else _lo.copy(cam.position).sub(_lp).multiplyScalar(LOOK.zoom);                 // only zoomed: the scene's own angle
+  cam.position.copy(_lp).add(_lo); if (minY !== null && cam.position.y < minY) cam.position.y = minY;   // never below the ground
+  cam.up.copy(_lu); cam.lookAt(_lp); cam.updateMatrixWorld();
+  return saved;
+}
+const lookReset = () => { LOOK.free = false; LOOK.init = false; LOOK.zoom = 1; document.body.classList.remove('freeview'); };
+const lookTake = () => { if (!LOOK.free) { LOOK.free = true; LOOK.init = false; document.body.classList.add('freeview'); } };
 function render(dt, w, h, aspect) {
   renderer.setScissorTest(false); renderer.setViewport(0, 0, w, h);
   const playing = state.mode === 'play';
@@ -534,9 +787,17 @@ function render(dt, w, h, aspect) {
   const sc = playing ? (state.cruising ? 'cruise' : b.scene) : 'globe';
   if (HUDS.noInset !== (sc === 'globe')) { HUDS.noInset = sc === 'globe'; document.body.classList.toggle('noinset', HUDS.noInset); }   // no small globe while the big one is on screen
   if (sc === 'globe') {
-    globe.update(dt, aspect); draw(globe.scene, globe.camera); globe.updateLabels(w, h, true);
+    // in the planner the globe sits to the right of the card and above the step ribbon
+    { const key = !playing && w > 760 ? `${w}x${h}` : ''; if (HUDS.voff !== key) { HUDS.voff = key; if (key) globe.camera.setViewOffset(w, h, -Math.round(w * .115), Math.round(h * .055), w, h); else globe.camera.clearViewOffset(); } }
+    globe.update(dt, aspect);
+    const sv = playing ? lookAround(globe.camera, globe.vehicle, dt, globe.vehicle.position.clone().normalize()) : null;
+    draw(globe.scene, globe.camera); if (sv) { globe.camera.position.copy(sv[0]); globe.camera.quaternion.copy(sv[1]); globe.camera.up.copy(sv[2]); }
+    globe.updateLabels(w, h, true);
   } else {
-    const S = scenes[sc]; S.camera.aspect = aspect; S.camera.updateProjectionMatrix(); draw(S.scene, S.camera); globe.updateLabels(w, h, false);
+    const S = scenes[sc]; S.camera.aspect = aspect; S.camera.updateProjectionMatrix();
+    const sv = lookAround(S.camera, (S.focus && S.focus()) || S.pod || S.craft || null, dt, null, ['street', 'air', 'hub'].includes(sc) ? .7 : sc === 'corridor' && S.pod ? S.pod.position.y + .4 : null);
+    draw(S.scene, S.camera); if (sv) { S.camera.position.copy(sv[0]); S.camera.quaternion.copy(sv[1]); S.camera.up.copy(sv[2]); }
+    globe.updateLabels(w, h, false);
     // mini globe inset with the traveller's position
     if (inset && w >= 700) {
       const sz = Math.round(Math.min(w, h) * (w < 700 ? .26 : .2)), x = w - sz - 22, y = w < 700 ? h - sz - 150 : 78;
@@ -557,9 +818,25 @@ function render(dt, w, h, aspect) {
 // globe interaction (planner)
 let dragging = false, lx = 0, ly = 0, pinch = 0;
 canvas.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => { if (!dragging) return; if (activeScene === 'globe' && state.mode === 'plan') globe.orbitDrag(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; });
-canvas.addEventListener('pointerup', () => { dragging = false; });
-canvas.addEventListener('wheel', (e) => { if (state.mode === 'plan') { e.preventDefault(); globe.zoom(Math.exp(e.deltaY * .001)); } }, { passive: false });
+canvas.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  if (activeScene === 'globe' && state.mode === 'plan') globe.orbitDrag(e.clientX - lx, e.clientY - ly);
+  else if (state.mode === 'play') { LOOK.drag = true; lookTake(); if (LOOK.init) { LOOK.az -= (e.clientX - lx) * .0055; LOOK.el = clamp(LOOK.el + (e.clientY - ly) * .0045, -.25, 1.45); } }
+  lx = e.clientX; ly = e.clientY;
+});
+canvas.addEventListener('pointerup', () => { dragging = false; LOOK.drag = false; });
+// the airport layer: point at any airport to read its name and code
+{ const tip = document.createElement('div'); tip.id = 'airTip'; document.body.appendChild(tip); let last = 0;
+  canvas.addEventListener('pointermove', (e) => {
+    if (state.mode !== 'plan' || dragging || !globe.showAirports) { tip.style.display = 'none'; return; }
+    const now = performance.now(); if (now - last < 40) return; last = now;
+    const hit = globe.airportAt(e.clientX, e.clientY, innerWidth, innerHeight, AIRPORTS.airports);
+    if (!hit) { tip.style.display = 'none'; return; }
+    const a = hit.a; tip.textContent = `${a.name}${a.iata ? ` (${a.iata})` : ''}${a.size === 'new' ? ' · new in 2075' : ''}`;
+    tip.style.display = 'block'; tip.style.transform = `translate(${Math.min(hit.x + 12, innerWidth - tip.offsetWidth - 8)}px, ${hit.y - 30}px)`;
+  }); }
+canvas.addEventListener('dblclick', () => { if (state.mode === 'play') lookReset(); });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (state.mode === 'plan') globe.zoom(Math.exp(e.deltaY * .001)); else { LOOK.zoom = clamp(LOOK.zoom * Math.exp(e.deltaY * .0012), .3, 3.5); document.body.classList.add('freeview'); } }, { passive: false });
 canvas.addEventListener('touchmove', (e) => { if (e.touches.length === 2 && state.mode === 'plan') { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if (pinch) globe.zoom(pinch / d); pinch = d; } }, { passive: true });
 canvas.addEventListener('touchend', () => { pinch = 0; });
 window.addEventListener('keydown', (e) => {
@@ -567,10 +844,21 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (e.key === ' ') { e.preventDefault(); $('play').click(); } else if (e.key === 'ArrowRight') $('next').click(); else if (e.key === 'ArrowLeft') $('prev').click();
   else if (e.key === 'Escape') { if (document.body.classList.contains('help')) toggleHelp(false); else exitJourney(); }
-  else if (k === 'h') toggleClean(); else if (e.key === '?' || k === '/') toggleHelp(); else if (['1', '2', '4'].includes(e.key)) setSpeed(+e.key);
+  else if (k === 'h') toggleClean(); else if (k === 'c') lookReset(); else if (e.key === '?' || k === '/') toggleHelp(); else if (['1', '2', '4'].includes(e.key)) setSpeed(+e.key);
 });
 function showEnd() {
   const J = state.J, y = J.J.y2026, e = energyOf(J);
+  if (J.emergency) {
+    const sc = J.emergency;
+    $('endTitle').textContent = `${cap1(sc.end)} · ${sc.hospital.name}`;
+    $('endBody').innerHTML = `<div class="total"><span class="big">${fmtHM(J.total)}</span><span class="lbl">from the first sign to ${sc.end}</span></div>
+      <div class="chips">${legChips(J.legs)}</div>
+      <div class="cmp"><div><b>${y.estimate ? '≈ ' : ''}${fmtHM(y.min)}</b><span>2026: ${y.route}</span></div><div><b class="cy">${(y.min / J.total).toFixed(1)}×</b><span>faster in 2075</span></div></div>
+      ${sc.first_shock_min ? `<div class="kv"><span>First shock from the AED drone</span><b>about ${fmtHM(sc.first_shock_min)} after the collapse</b></div>` : ''}
+      <div class="kv"><span>Pod energy, both hops</span><b>${fmtKwh(sc.pod_kwh)}</b></div>
+      <div class="kv sub"><span>${y.note}. The pod's hops are the timing model's air-hop rule; the other steps are this game's proposals (concept 2075, simulated).</span></div>`;
+    return;
+  }
   $('endTitle').textContent = `Arrived · ${J.dest.name}`;
   $('endBody').innerHTML = `<div class="total"><span class="big">${fmtHM(J.total)}</span><span class="lbl">door to door, ${J.origin.name} → ${J.dest.name}</span></div>
     <div class="chips">${legChips(J.legs)}</div>
@@ -582,13 +870,17 @@ function showEnd() {
 // ------------------------------------------------------------------ test hooks (used by the headless test; no effect otherwise)
 window.d2d = {
   data: DATA,
-  journey: (o, d, c) => { const J = buildJourney(o, d, c); return J && { total: J.total, legs: J.legs.map((l) => ({ mode: l.mode, min: l.min })), beats: J.beats.length }; },
+  journey: (o, d, c) => { const J = buildJourney(o, d, c); return J && { total: J.total, legs: J.legs.map((l) => ({ mode: l.mode, min: l.min, km: l.km })), beats: J.beats.length }; },
   ready: () => ready, exit: () => exitJourney(), buildTimes: () => buildTimes,
   quality: (q) => { if (q) { QUAL.mode = q; QUAL.scale = 1; QUAL.shadows = true; QUAL.glow = QUAL.glowWanted; applyQuality(); } return { mode: QUAL.mode, scale: +QUAL.scale.toFixed(2), shadows: QUAL.shadows, pixelRatio: +renderer.getPixelRatio().toFixed(2) }; },
-  start: (o, d, c = 'fastest') => { state.o = o; state.d = d; state.choice = c; plan(); startJourney(); },
+  start: (o, d, c = 'fastest') => { document.body.classList.remove('emergency'); state.o = o; state.d = d; state.choice = c; plan(); startJourney(); },
+  sample: (on) => { const r = SAMPLE.rows; if (on !== undefined) { SAMPLE.on = on; SAMPLE.rows = []; } return r; },
+  emergency: (id) => startEmergency(id), look: (az, el, zoom = 1) => { if (az === null) { lookReset(); return; } lookTake(); Object.assign(LOOK, { az, el, zoom, init: true }); }, emergencies: () => EMS.map((s) => ({ id: s.id, total: s.total_min, y2026: s.y2026.min })),
   plan: (o, d, c = 'fastest') => { state.o = o; state.d = d; state.choice = c; plan(); },
   jumpTo: (mode, p = .5, nth = 0) => { const J = state.J; const idx = J.beats.map((b, i) => [b, i]).filter(([b]) => b.mode === mode)[nth]?.[1]; if (idx === undefined) return false; jump(idx); state.bt = beatSecs(J.beats[idx]) * p; state.playing = false; return true; },
+  seams: (reset) => { const r = SEAMS.slice(); if (reset) SEAMS.length = 0; return r; },
   play: (v = true) => { state.playing = v; }, speed: (s) => { state.speed = s; },
+  tele: (p) => { const b = state.J.beats[state.bi], r = telemetry(b, p); return { mode: b.mode, speed: r.speed, sub: r.sub, phase: r.phase, alt: r.alt, prog: r.prog }; },
   state: () => ({ mode: state.mode, beat: state.bi, beats: state.J?.beats.length, ended: state.ended, sim: state.J ? simMinutes() : 0, total: state.J?.total, scene: activeScene, clock: $('clk').textContent, totalText: $('tot75').textContent }),
   rules: () => ({ violations: scenes.street.rules.violations.slice(), checks: scenes.street.rules.checks }),
   ruleTest: (s) => scenes.street.runRuleTest(s),

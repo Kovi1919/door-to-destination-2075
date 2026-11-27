@@ -46,12 +46,17 @@ function hull(st) {
   const zAt = (x, y) => { const S = at(x), up = y >= S.yc, f = clamp(Math.abs(y - S.yc) / S.hh, 0, 1), n = up ? S.nt : S.nb; return S.hw * Math.pow(1 - Math.pow(f, n), 1 / n); };
   return { at, pt, patch, zAt, x0: X[0], x1: X[X.length - 1] };
 }
-// a row of windows that follows the hull, on both sides
+// a row of windows that follows the hull, on both sides: rounded panes, each in a thin metal frame, every vertex on the hull
 function windows(P, H, x0, x1, y, step = 1.5, w = .75, h = .42) {
-  for (let x = x0; x < x1; x += step) for (const s of [1, -1]) {
-    const c = [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]].map(([px, py]) => [px, py, s * (H.zAt(px, py) + .03)]);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.flat(), 3)); g.setIndex(s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); g.computeVertexNormals(); P.add('glass', g);
-  }
+  const pane = (cx, s, ww, hh, lift) => {
+    const r = Math.min(ww, hh) * .42, pts = [[cx, y]];
+    for (const [qx, qy, a0] of [[ww / 2 - r, hh / 2 - r, 0], [-ww / 2 + r, hh / 2 - r, Math.PI / 2], [-ww / 2 + r, -hh / 2 + r, Math.PI], [ww / 2 - r, -hh / 2 + r, Math.PI * 1.5]])
+      for (let k = 0; k <= 4; k++) { const a = a0 + k / 4 * Math.PI / 2; pts.push([cx + qx + r * Math.cos(a), y + qy + r * Math.sin(a)]); }
+    const pos = pts.flatMap(([px, py]) => [px, py, s * (H.zAt(px, py) + lift)]), ix = [], n = pts.length - 1;
+    for (let k = 1; k <= n; k++) { const a = k, b = k % n + 1; if (s > 0) ix.push(0, a, b); else ix.push(0, b, a); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+  };
+  for (let x = x0; x < x1; x += step) for (const s of [1, -1]) { P.add('metal', pane(x, s, w + .1, h + .1, .02)); P.add('glass', pane(x, s, w, h, .035)); }
 }
 // ---- an airfoil-section wing through sections [xLeadingEdge, y, z, chord, thicknessRatio]
 const AF = [0, .012, .05, .12, .22, .34, .48, .62, .76, .88, 1];
@@ -101,7 +106,7 @@ function lettering(g, H, text, x, y, len, color = '#1b2a44') {
   const tex = canvasTex(makeCanvas(1024, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = color; c.font = '700 84px Bahnschrift, "Segoe UI", system-ui, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText(text, w / 2, h / 2 + 4); }));
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   for (const s of [1, -1]) { const N = 10, p = [], uv = [], ix = [], hgt = len / 8;
-    for (let i = 0; i <= N; i++) for (const k of [0, 1]) { const px = x - len / 2 + len * i / N, py = y - hgt / 2 + hgt * k; p.push(px, py, s * (H.zAt(px, py) + .04)); uv.push(s > 0 ? 1 - i / N : i / N, k); }
+    for (let i = 0; i <= N; i++) for (const k of [0, 1]) { const px = x - len / 2 + len * i / N, py = y - hgt / 2 + hgt * k; p.push(px, py, s * (H.zAt(px, py) + .04)); uv.push(s > 0 ? i / N : 1 - i / N, k); /* reads left to right from either side */ }
     for (let i = 0; i < N; i++) { const a = i * 2; if (s > 0) ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else ix.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, mat)); }
   return g;
@@ -138,7 +143,7 @@ export function makeHX5(env) {
   P.add('skin', H.patch(0, Math.PI)); P.add('belly', H.patch(Math.PI, Math.PI * 2));
   P.add('accent', H.patch(-.07, -.02, -50, 44, 40, 2, 1.004)); P.add('accent', H.patch(Math.PI + .02, Math.PI + .07, -50, 44, 40, 2, 1.004));   // cheat line on both sides
   P.add('glass', H.patch(Math.PI * .26, Math.PI * .74, 40.5, 46.5, 8, 10, 1.01));                                    // cockpit glazing
-  windows(P, H, -34, 36, 6.0); windows(P, H, -30, 30, 6.9, 1.5, .7, .36);
+  windows(P, H, -34, 36, 6.0, 1.0, .46, .36); windows(P, H, -30, 30, 6.9, 1.0, .42, .32);
   for (const x of [34, 12, -14]) { const z = H.zAt(x, 5.4); for (const s of [1, -1]) P.box('dark', 1.3, 2.3, .06, x, 4.7, s * (z + .02)); }   // doors
   // slender delta wing, blended into the body, with elevons
   const W = [[30, 4.0, 3.2, 74, .028], [4, 3.9, 13, 44, .03], [-20, 3.8, 24, 20, .035], [-30, 3.8, 27, 8, .04]];
@@ -163,7 +168,7 @@ export function makeQSA(env) {
   P.add('skin', H.patch(0, Math.PI)); P.add('skin', H.patch(Math.PI, Math.PI * 2));
   P.add('accent', H.patch(-.1, -.03, -34, 32, 40, 2, 1.006)); P.add('accent', H.patch(Math.PI + .03, Math.PI + .1, -34, 32, 40, 2, 1.006));
   P.add('glass', H.patch(Math.PI * .22, Math.PI * .78, 28.5, 32.5, 8, 10, 1.015));
-  windows(P, H, -24, 26, 5.2, 1.3, .6, .36);
+  windows(P, H, -24, 26, 5.2, .95, .42, .32);
   for (const x of [24, -6]) { const z = H.zAt(x, 4.6); for (const s of [1, -1]) P.box('dark', 1.1, 2.0, .06, x, 4.3, s * (z + .02)); }
   const W = [[16, 3.6, 1.6, 40, .03], [-2, 3.5, 7.5, 22, .032], [-14, 3.45, 14, 9, .04], [-19, 3.45, 16.5, 4, .04]];
   P.add('skin', wing(W, 1)); P.add('skin', wing(W, -1));
@@ -183,7 +188,7 @@ export function makeSP1(env, orbital = false) {
   P.add('skin', H.patch(-.12, Math.PI + .12)); P.add('belly', H.patch(Math.PI + .12, Math.PI * 2 - .12));           // white upper hull, dark heat shield below
   P.add('accent', H.patch(.02, .07, -34, 30, 40, 2, 1.004)); P.add('accent', H.patch(Math.PI - .07, Math.PI - .02, -34, 30, 40, 2, 1.004));
   P.add('glass', H.patch(Math.PI * .24, Math.PI * .76, 28, 33, 8, 10, 1.012));
-  windows(P, H, -22, 24, 6.6, 1.6); if (!orbital) windows(P, H, -22, 24, 7.5, 1.6, .7, .36);
+  windows(P, H, -22, 24, 6.6, 1.0, .46, .36); if (!orbital) windows(P, H, -22, 24, 7.5, 1.0, .42, .32);
   for (const x of [22, -4]) { const z = H.zAt(x, 5.4); for (const s of [1, -1]) P.box('dark', 1.3, 2.3, .06, x, 5.0, s * (z + .02)); }
   P.box('dark', 16, .08, 4.6, -8, 9.32, 0);                                                                          // payload / radiator doors on the spine
   // double-delta wing: white above, heat shield below, with elevons and wingtip rails

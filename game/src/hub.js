@@ -65,6 +65,24 @@ export class HubScene {
     { const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(.28, .7, 10), std(0xff7a3a, .7), 14), m4 = new THREE.Matrix4(); for (let i = 0; i < 14; i++) { m4.makeTranslation(-46 + i * 7, .35, -28 - (i % 2) * 1.5); cones.setMatrixAt(i, m4); } S.add(cones); }
     addRobots(S, [[-30, 0, -18, 1.2], [-12, 0, -16, -.6], [-24, 0, 20, 2.6], [-20, 0, 21.5, 3.4], [52, 0, 24, 3.1]]);   // the ground crew are robots; people stay off the apron
     { const hs = holo(['STAND 7', 'door to door · no terminal'], { size: 3.6, color: '#ffd27a' }); hs.position.set(38, 15, 30); S.add(hs); }
+    // more of the apron: the neighbouring stands with their painted safety boxes, lead-in lines and numbers, a third aircraft
+    // on stand 6, a row of floodlight masts behind the stand road, and the apron's edge line
+    { const red = basic(0xd94b3b), paint = (w, d, x, z, m = white) => box(w, .02, d, m, x, .052, z, S);
+      for (const [sx, n] of [[-330, '6'], [330, '8'], [-660, '5'], [660, '9']]) {
+        paint(120, .3, sx, 0, yel); paint(.5, 9, sx, 0, yel);
+        for (const dz of [-26, 26]) paint(96, .25, sx, dz, red); for (const dx of [-48, 48]) paint(.25, 52, sx + dx, 0, red);
+        const nt = canvasTex(makeCanvas(128, 128, (x) => { x.fillStyle = '#ffd166'; x.font = '700 104px Bahnschrift, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, 64, 70); }));
+        const num = mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: nt, transparent: true, depthWrite: false }), sx + 58, .06, 20, S); num.rotation.x = -Math.PI / 2;
+      }
+      { const nt = canvasTex(makeCanvas(128, 128, (x) => { x.fillStyle = '#ffd166'; x.font = '700 104px Bahnschrift, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('7', 64, 70); }));
+        const num = mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: nt, transparent: true, depthWrite: false }), 58, .06, 20, S); num.rotation.x = -Math.PI / 2; }
+      for (const s of [-1, 1]) paint(RWY_L, .35, 0, 166 + s * .5, yel);                           // the apron's landward edge
+      const n6 = makeQSA(env); n6.position.set(-330, 0, 0); n6.rotation.y = 0; S.add(n6); this.parked6 = n6;
+      const m4 = new THREE.Matrix4(), xs = []; for (let x = -900; x <= 900; x += 150) if (Math.abs(x - STUB_X) > 60) xs.push(x);
+      const pole = new THREE.InstancedMesh(new THREE.BoxGeometry(.5, 26, .5), std(0x5d6670, .5, .6), xs.length), head = new THREE.InstancedMesh(new THREE.BoxGeometry(5, .5, 1.4), std(0x2a3038, .5, .5), xs.length), lamp = new THREE.InstancedMesh(new THREE.BoxGeometry(4.4, .12, 1), basic(0xfff3cf), xs.length);
+      xs.forEach((x, i) => { m4.makeTranslation(x, 13, 64); pole.setMatrixAt(i, m4); m4.makeTranslation(x, 26, 63.4); head.setMatrixAt(i, m4); m4.makeTranslation(x, 25.7, 63.3); lamp.setMatrixAt(i, m4); });
+      pole.castShadow = true; S.add(pole, head, lamp);
+    }
     // the far side of the apron: hangars, a control tower, two aircraft waiting
     const hangM = std(0xdfe4ea, .5, .3, { envMap: env }), glassM = std(0x7fa6c4, .1, .6, { envMap: env });
     for (let i = 0; i < 4; i++) { const hx = -700 + i * 190; box(150, 34, 90, hangM, hx, 17, -340, S, true); box(154, 3, 94, std(0xb9c2cc, .4, .5, { envMap: env }), hx, 35.5, -340, S); box(110, 28, 1, std(0x2c3440, .5, .4), hx, 14, -294.4, S); box(110, .6, .3, basic(0x6fc6ff), hx, 29, -294.2, S); }
@@ -170,7 +188,7 @@ export class HubScene {
   }
   podAlong(C, u, P) { const a = C.getPointAt(clamp(u, 0, 1)), b = C.getPointAt(clamp(u + .003, .003, 1)), a2 = C.getPointAt(clamp(u - .003, 0, .997)); P.position.copy(a); P.rotation.set(0, -Math.PI / 2 - Math.atan2(b.z - a2.z, b.x - a2.x), 0); const dy = b.y - a2.y, dl = Math.hypot(b.x - a2.x, b.z - a2.z); if (Math.abs(dy) > .001) P.rotateX(Math.atan2(dy, dl)); }
   update(dt, p) {
-    this.t += dt;
+    this.t += dt; this.lastP = p;
     const I = this.info, isGate = I.hubKind === 'gate', dep = I.dir === 'dep', P = this.pod, V = this.vehicle, X = this.doorX;
     const pose = this.planePose(p, dep);
     V.position.set(pose.x, pose.y, pose.z); V.rotation.set(0, pose.yaw, pose.pitch);
@@ -183,7 +201,7 @@ export class HubScene {
     if (dep) {
       if (p < .58) { this.podAlong(this.podA, smooth(seg(p, 0, .32)), P); podMoving = p < .32; } else { this.podAlong(this.podB, smooth(seg(p, .58, .7)), P); podMoving = p < .7; }
       docked = smooth(seg(p, .32, .37)) * (1 - smooth(seg(p, .54, .58)));
-      phase = p < .12 ? 'Down the off-ramp from the high-speed road' : p < .32 ? 'Across the apron to the stand' : p < .37 ? 'Docking · the aircraft lowers its lift rails to the pod' : p < .54 ? 'Up to the cabin in the glass lift · cassette to the hold' : p < .7 ? 'Pod clear · doors closed' : p < .84 ? 'Taxi to the runway' : (isGate ? 'Runway take-off · combined-cycle engines' : 'Take-off');
+      phase = p < .12 ? ({ T: 'Off the grid trunk onto the spur to the stand', R: 'Along the airport road to the stand', A: 'In from the pod pad' }[I.from] || 'Down the off-ramp from the high-speed road') : p < .32 ? 'Across the apron to the stand' : p < .37 ? 'Docking · the aircraft lowers its lift rails to the pod' : p < .54 ? 'Up to the cabin in the glass lift · cassette to the hold' : p < .7 ? 'Pod clear · doors closed' : p < .84 ? 'Taxi to the runway' : (isGate ? 'Runway take-off · combined-cycle engines' : 'Take-off');
     } else {
       if (p < .8) { this.podAlong(this.podA, smooth(seg(p, .5, .6)), P); podMoving = p > .5 && p < .6; } else { this.podAlong(this.podB, smooth(seg(p, .8, 1)), P); podMoving = true; }
       docked = smooth(seg(p, .6, .65)) * (1 - smooth(seg(p, .76, .8)));
@@ -205,15 +223,18 @@ export class HubScene {
       this.dockRingM.opacity = podMoving ? .35 + .35 * Math.sin(this.t * 5) : atDock ? .9 : .5;
     }
     this.cass.position.set(lerp(X - (dep ? 2.9 : -2.9), X - (dep ? 9 : -9), ck), lerp(.75, 2.2, ck), lerp(11.2, this.doorZ + .6, ck)); this.cass.visible = atDock && ck > .03 && ck < .97;
-    // camera: with the pod while it drives; on the door while docked; with the aircraft for the taxi, take-off and landing
+    // camera: always on the vehicle the travellers are in. Departure: with the pod while they ride in it, on the door while
+    // they go up in the lift, then the aircraft from the moment they are aboard (the empty pod drives off in the background).
+    // Arrival: with the aircraft until they are down in the pod (the empty pod pulls up in view), then with the pod.
+    const inPod = dep ? p < .385 : p > .768;
     const a = this.t * .08, pp = P.position, fwd = V3(0, 0, -1).applyQuaternion(P.quaternion);
     // The ground view eases after the pod or the door. The aircraft view rides with the aircraft, so it cannot lag or snap.
     let want, look;
-    if (podMoving) { want = V3(pp.x - fwd.x * 9 + 2, pp.y + 3.2, pp.z - fwd.z * 9 + 7.5); look = V3(pp.x + fwd.x * 3, pp.y + 1, pp.z + fwd.z * 3); }
+    if (podMoving && inPod) { want = V3(pp.x - fwd.x * 9 + 2, pp.y + 3.2, pp.z - fwd.z * 9 + 7.5); look = V3(pp.x + fwd.x * 3, pp.y + 1, pp.z + fwd.z * 3); }
     else { want = V3(X - (dep ? 15 : -15) + 3 * Math.sin(a), 5.2, 33); look = V3(X - (dep ? 2 : -2), 3, 4); }
     const k = dep ? seg(p, .7, 1) : 0, side = dep ? -70 - 40 * k : lerp(-95, 40, smooth(seg(p, .2, .4)));
     const wantA = V3(pose.x + side, 13 + pose.y * (dep ? .7 : .5), pose.z + (dep ? 96 + 30 * k : 112)), lookA = V3(pose.x + (dep ? 14 : 6), pose.y + 6, pose.z);
-    const air = dep ? p >= .7 : p < .5;
+    const air = dep ? p >= .56 : p < .6;
     if (!this.camInit) { this.camG = want.clone(); this.lookG = look.clone(); this.camW = air ? 1 : 0; this.camInit = true; }
     this.camG.lerp(want, 1 - Math.exp(-dt * 2.4)); this.lookG.lerp(look, 1 - Math.exp(-dt * 3.2)); this.camW = lerp(this.camW, air ? 1 : 0, 1 - Math.exp(-dt * 1.6));
     const w = smooth(this.camW); this.camera.position.lerpVectors(this.camG, wantA, w); this.lookS = this.lookG.clone().lerp(lookA, w);
@@ -221,9 +242,11 @@ export class HubScene {
     this.sign.visible = !podMoving || p > .3;
     { const u = (this.t * .012 + .2) % 1; this.far.position.set(-5200 + u * 10400, 500 + u * 1900, -3400); this.far.rotation.z = .16; this.farL.visible = Math.sin(this.t * 6) > .3; if (this.sock) this.sock.rotation.y = Math.sin(this.t * .8) * .25; }
     this.sunL.position.set(this.lookS.x - 150, 300, 160); this.sunL.target.position.set(this.lookS.x, 0, this.lookS.z);
-    this.st = { phase, speed: pose.speed, pose, moving: podMoving };
+    this.st = { phase, speed: pose.speed, pose, moving: podMoving, inPod };
   }
-  telemetry() { const s = this.st || {}, air = !s.moving && (s.speed || 0) > 0; return { phase: s.phase || '', who: s.moving ? 'pod' : 'aircraft', speed: s.moving ? 30 : s.speed || 0, alt: air && s.pose ? s.pose.y : 0 }; }
+  /** the vehicle the travellers are in: the free camera orbits it, and the instruments read it */
+  focus() { return this.st && this.st.inPod ? this.pod : this.vehicle; }
+  telemetry() { const s = this.st || {}; return { phase: s.phase || '', who: s.inPod ? 'pod' : 'aircraft', speed: s.inPod ? (s.moving ? 30 : 0) : s.speed || 0, alt: !s.inPod && s.pose ? s.pose.y : 0 }; }
   // test hook: is the pod touching anything right now? (the aircraft on the ground, the parked pods, the pods on the road)
   overlaps(p) { this.update(0, p); return this.touching(); }
   touching() {

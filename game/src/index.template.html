@@ -21,6 +21,13 @@
     <div><div class="t1">Door to Destination <b>2075</b></div><div class="t2">Globe Journey</div></div>
   </div>
   <div class="concept">Concept 2075 · simulated</div>
+  <nav id="nav" class="tb-dock" aria-label="Sections">
+    <button data-go="journey" class="on"><svg viewBox="0 0 24 24"><path d="M3 12h18M14 5l7 7-7 7"/><circle cx="5" cy="12" r="2"/></svg><span>Journey</span></button>
+    <button data-go="emergency" class="sosapp"><svg viewBox="0 0 24 24"><path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/></svg><span>Emergency</span></button>
+    <button data-go="trips"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Featured</span></button>
+    <button data-go="network"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="12" cy="18" r="2"/><path d="M8 6.3l8 .5M7 8l4 8.3M17 9l-4 7.3"/></svg><span>Network</span></button>
+    <button data-go="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>About</span></button>
+  </nav>
   <div id="tripbar" aria-label="Trip">
     <div class="route" id="trip"></div>
     <div class="clockrow"><span class="cap">door to door</span><span id="clk">00:00:00</span><span class="of">of <b id="totTop"></b></span><span id="eta" class="eta"></span><span id="comp" class="comp"></span></div>
@@ -28,27 +35,59 @@
   </div>
   <div class="tools">
     <button id="helpBtn" class="tool" title="Controls (?)" aria-label="Show the controls">?</button>
+    <button id="viewBtn" class="tool" title="Give the camera back to the scene (C or double-click)" aria-label="Reset the view">⟲ View</button>
     <button id="cleanBtn" class="tool" title="Hide the interface (H)" aria-label="Hide the interface"><svg viewBox="0 0 24 24"><path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
     <button id="exit" class="tool" title="Back to the planner (Esc)" aria-label="Back to the planner">✕</button>
   </div>
 </header>
 
-<aside id="planner" class="panel">
-  <h1>Anywhere to anywhere, door to door</h1>
-  <p class="lede">Pick a start and a destination: 55 places on every continent, or a station in orbit. The pod takes you from the door to the high-speed road and the airport, and a hypersonic airliner or spaceplane does the rest.</p>
-  <div class="pick">
-    <label><span>From</span><select id="origin" aria-label="Start"></select></label>
-    <button id="swap" class="ghost" title="Swap" aria-label="Swap start and destination">⇅</button>
-    <label><span>To</span><select id="dest" aria-label="Destination"></select></label>
+<aside id="planner" class="panel console" aria-label="Planner">
+  <div class="tb-screen">
+    <section class="tb-view on" data-view="journey">
+      <div class="tb-hd"><h1>Plan a journey</h1><span class="tb-sub" id="tbClock">08:00</span></div>
+      <div class="pick">
+        <label><span>From</span><select id="origin" aria-label="Start"></select></label>
+        <button id="swap" class="ghost" title="Swap" aria-label="Swap start and destination">⇅</button>
+        <label><span>To</span><select id="dest" aria-label="Destination"></select></label>
+      </div>
+      <div id="choiceRow" class="seg2"><button data-choice="fastest" class="on">Fastest</button><button data-choice="default">Hive default · energy rule</button></div>
+      <div id="summary"></div>
+      <button id="start" class="cta">Play the journey <span>▶</span></button>
+      <p class="fine">Or click two places on the globe. Drag to turn it, scroll to zoom.</p>
+    </section>
+    <section class="tb-view" data-view="emergency">
+      <div class="tb-hd"><h1>Emergency</h1><span class="tb-sub">first sign to treatment</span></div>
+      <p class="lede">The implant raises the alarm in seconds, the Hive sends the nearest pod, and it flies the patient to hospital at sprint speed.</p>
+      <div class="sosbox"><button id="sos" class="cta sos">Generate an emergency <span>✚</span></button>
+        <div id="sosList" class="soslist"></div>
+        <p class="fine">The button picks one at random. Every step is timed and tagged in the data.</p></div>
+    </section>
+    <section class="tb-view" data-view="trips">
+      <div class="tb-hd"><h1>Featured trips</h1><span class="tb-sub">tap one to plan it</span></div>
+      <div class="feat"><div id="featured"></div></div>
+    </section>
+    <section class="tb-view" data-view="network">
+      <div class="tb-hd"><h1>Network</h1><span class="tb-sub">every airport of today, kept</span></div>
+      <p class="lede">Every airport we have today stays, with hypersonic and spaceplane stands added. New ones are built only where a town is more than an hour from all of them.</p>
+      <div class="gfx"><span>On the globe</span><div class="seg2"><button data-air="1">Show</button><button data-air="0" class="on">Hide</button></div></div>
+      <div id="netStats" class="netstats"></div>
+      <p class="fine legend"><i style="--c:#6dff9e"></i>new <i style="--c:#ffc93c"></i>model hub <i style="--c:#4fe0ff"></i>large <i style="--c:#9fd2ee"></i>medium <i style="--c:#71879c"></i>small <i style="--c:#c79bff"></i>spaceport · data: OurAirports, Natural Earth (public domain)</p>
+    </section>
+    <section class="tb-view" data-view="settings">
+      <div class="tb-hd"><h1>About</h1><span class="tb-sub">display · credits</span></div>
+      <div class="gfx"><span>Graphics</span><div class="seg2"><button data-q="auto" class="on">Auto</button><button data-q="high">High</button><button data-q="low">Low</button></div></div>
+      <div class="gfx"><span title="Bright lights bleed a little, as in a camera. It costs frame rate; Auto turns it off if frames run slow.">Glow</span><div class="seg2"><button data-glow="1" class="on">On</button><button data-glow="0">Off</button></div></div>
+      <div class="tb-about">
+        <div class="cap">About</div>
+        <p>Door to Destination 2075: Globe Journey. Concept 2075, simulated.</p>
+        <p><b>Space stations: an original design by Robert Kovacs</b> (the six cylinder stations of the equatorial ring, Daedalus and her sisters).</p>
+        <p>Times on Earth: the project's timing model (<code>timing-model/</code>). Map: Natural Earth (public domain). No data leaves this page.</p>
+      </div>
+    </section>
   </div>
-  <div id="choiceRow" class="seg2"><button data-choice="fastest" class="on">Fastest</button><button data-choice="default">Hive default · energy rule</button></div>
-  <div id="summary"></div>
-  <button id="start" class="cta">Play the journey <span>▶</span></button>
-  <div class="feat"><div class="cap">Featured journeys</div><div id="featured"></div></div>
-  <div class="gfx"><span>Graphics</span><div class="seg2"><button data-q="auto" class="on">Auto</button><button data-q="high">High</button><button data-q="low">Low</button></div></div>
-  <div class="gfx"><span title="Bright lights bleed a little, as in a camera. It costs frame rate; Auto turns it off if frames run slow.">Glow</span><div class="seg2"><button data-glow="1" class="on">On</button><button data-glow="0">Off</button></div></div>
-  <p class="fine">Click places on the globe: first the start, then the destination. Zoom in to see every place. Drag to turn the globe, scroll to zoom. Times on Earth: <code>timing-model/</code> (same data and rules). No data leaves this page.</p>
 </aside>
+
+<section id="routebar" class="panel" aria-label="The journey, step by step"></section>
 
 <section id="legcard" class="panel" aria-label="What is happening now">
   <div class="mode"><span id="lcIco" class="ico"></span><span id="lcMode"></span><em id="lcStep"></em></div>
@@ -61,8 +100,16 @@
 
 <div id="clocks"><span id="loc"></span></div>
 
+<section id="vitals" class="panel small" aria-label="Implant readings">
+  <div class="cap"><span class="dot"></span>Implant · live readings <em id="vWho"></em></div>
+  <canvas id="ecg" width="640" height="120"></canvas>
+  <div class="vrow"><div><b id="vHr">—</b><span>heart rate</span></div><div><b id="vBp">—</b><span>blood pressure</span></div><div><b id="vSp">—</b><span>oxygen</span></div><div><b id="vTe">—</b><span>temperature</span></div></div>
+  <div class="vflag" id="vFlag"></div>
+  <div class="vlog" id="vLog"></div>
+</section>
+
 <section id="cmp26" class="panel small">
-  <div class="cap">Same trip, same moment</div>
+  <div class="cap" id="cmpCap">Same trip, same moment</div>
   <div class="row26"><span class="y">2075</span><div class="barwrap"><div class="bar75"></div><i id="mark75" class="mk"></i></div><b id="tot75"></b></div>
   <div class="row26"><span class="y">2026</span><div class="barwrap"><div class="bar26" id="bar26"></div><i id="mark26" class="mk"></i></div><b id="tot26"></b></div>
   <div class="where" id="where26"></div><div class="where dim" id="left26"></div>
@@ -96,8 +143,8 @@
     </div>
     <div class="tiles">
       <div class="tile"><div class="cap">This step</div><b id="tLeg"></b><div class="bar"><i id="tLegFill"></i></div><em id="tLegSub"></em></div>
-      <div class="tile"><div class="cap">Arrives in</div><b id="tEta"></b><em id="tEtaSub"></em></div>
-      <div class="tile t3"><div class="cap">Energy · per passenger</div><b id="tEn"></b><em id="tEnSub"></em></div>
+      <div class="tile"><div class="cap" id="capEta">Arrives in</div><b id="tEta"></b><em id="tEtaSub"></em></div>
+      <div class="tile t3"><div class="cap" id="capEn">Energy · per passenger</div><b id="tEn"></b><em id="tEnSub"></em></div>
     </div>
   </div>
   <div class="tlwrap"><div id="tl"></div></div>
@@ -108,16 +155,17 @@
   <div class="keys">
     <div><kbd>Space</kbd><span>play or pause</span></div><div><kbd>←</kbd> <kbd>→</kbd><span>previous or next step</span></div>
     <div><kbd>1</kbd> <kbd>2</kbd> <kbd>4</kbd><span>playback speed</span></div><div><kbd>H</kbd><span>hide or show the interface</span></div>
-    <div><kbd>?</kbd><span>this list</span></div><div><kbd>Esc</kbd><span>back to the planner</span></div>
+    <div><kbd>Drag</kbd><span>look around</span></div><div><kbd>Scroll</kbd><span>zoom in or out</span></div>
+    <div><kbd>C</kbd><span>back to the camera's own view (or double-click)</span></div><div><kbd>?</kbd><span>this list</span></div><div><kbd>Esc</kbd><span>back to the planner</span></div>
   </div>
   <p>Click any step on the timeline to jump to it. The dial shows the speed of whatever is carrying you now: the pod or the aircraft. The clock runs in trip time; the small "time ×" figure says how much each scene is sped up.</p>
   <button id="helpClose" class="ghost wide">Close</button>
 </section>
 <button id="showUi" class="tool">Show the interface · H</button>
-<div id="hint">Space pause · ← → steps · 1 2 4 speed · H hide · ? help</div>
+<div id="hint">Drag to look around · scroll to zoom · Space pause · ← → steps · 1 2 4 speed · H hide · ? help</div>
 
 <section id="end" class="panel">
-  <div class="cap">Journey complete</div>
+  <div class="cap" id="endCap">Journey complete</div>
   <h2 id="endTitle"></h2>
   <div id="endBody"></div>
   <div class="endbtns"><button id="again" class="cta">Play again</button><button id="newtrip" class="ghost wide">New journey</button></div>

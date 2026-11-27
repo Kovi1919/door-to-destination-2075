@@ -89,8 +89,9 @@ export function halbachDragN(p: Params, vMps: number, liftFraction = halbachLift
 // ---------------------------------------------------------------- multi-lane highway: individual pods, virtual platoons
 //
 // Bible §3 (J35, corrected): every pod runs on its OWN built-in maglev; there are no sleds and nothing is coupled.
-// In the full-speed lane the shared traffic model can run pods a few metres apart as a VIRTUAL PLATOON so that
-// followers draft. Two physics questions decide it:
+// BASELINE (bible §14, 26 Nov 2026): a 2 s headway in the full-speed lane (headwaySpacingM below), solo drag.
+// LATER UPGRADE ONLY, if trials prove it [S]: the shared traffic model could run pods a few metres apart as a VIRTUAL
+// PLATOON so that followers draft. Two physics questions decide it:
 //   1. How much drag does a follower save at a given gap?  -> draftRatio()
 //   2. How small may the gap be without a collision if the pod ahead brakes as hard as any pod can? -> safeGapM()
 
@@ -130,7 +131,21 @@ export function safeGapM(p: Params, vMps: number): SafeGap {
   return { gapM: latencyM + brakingMismatchM + p.gapMarginM, latencyM, brakingMismatchM, equalBraking };
 }
 
-/** Gap actually flown in the platoon: the set gap, never below the safe gap. */
+/**
+ * BASELINE spacing in the full-speed lane (bible 14, 26 Nov 2026): one headway at the cruise speed.
+ * 2 s at 600 km/h (J105) = about 333 m, with block braking; one lane then carries 3,600 / 2 = 1,800 pods an hour [C].
+ * At this spacing there is no drafting, so every pod pays the solo drag (2.54 kWh per pod-km, about 1,520 kW).
+ */
+export function headwaySpacingM(p: Params, vMps: number): number {
+  return vMps * p.headwayS;
+}
+
+/** Baseline pods an hour per full-speed lane at the set headway. */
+export function laneCapacityPerH(p: Params): number {
+  return 3600 / p.headwayS;
+}
+
+/** Gap actually flown in a close-gap platoon (LATER UPGRADE ONLY, if trials prove it): the set gap, never below the safe gap. */
 export function platoonGap(p: Params, vMps: number): number {
   return Math.max(p.platoonGapM, safeGapM(p, vMps).gapM);
 }
@@ -251,10 +266,38 @@ export function cruisePowerW(p: Params, vMps: number, massKg = p.massKg): number
   return cruisePowerParts(p, vMps, massKg).shaftW;
 }
 
-/** Cruise energy per km from the battery (kWh/km). Five Air: about 1.35 planning, about 1.1 optimistic. */
-export function airEnergyPerKm(p: Params): number {
-  const v = kmhToMps(p.airCruiseKmh);
-  return ((cruisePowerW(p, v) / p.airDriveEff / v) * 1000) / J_PER_KWH;
+/**
+ * J105 two-speed rule: a hop from 60 km up to the fast band's own battery range (about 105 km) flies at the fast
+ * cruise (350 km/h, arm-fairing wings, slowed rotors); shorter and longer hops fly at 250 km/h (up to the air range,
+ * under 130 km). Both limits come from the battery rule, not fixed numbers (producer, 27 Nov 2026).
+ */
+export function airHopCruiseKmh(p: Params, distanceKm: number): number {
+  return distanceKm >= p.airFastMinKm && distanceKm <= airFastBandMaxKm(p) && p.airFastCruiseKmh > p.airCruiseKmh ? p.airFastCruiseKmh : p.airCruiseKmh;
+}
+
+/** Upper end of the fast band: the air range at the fast cruise, ((1 − reserve) × pack − hover budget) / fast kWh per km. Five Air: 104.7 km. */
+export function airFastBandMaxKm(p: Params): number {
+  if (discAreaM2(p) <= 0) return 0;
+  return Math.max(0, ((1 - p.airReserveFraction) * usableBatteryKWh(p) - hoverBudgetKWh(p)) / airEnergyPerKm(p, p.airFastCruiseKmh));
+}
+
+/**
+ * Cruise shaft power on a hop whose cruise is cruiseKmh (W). Up to 250 km/h: the compound-multicopter model.
+ * Above it (fast band): the 250 km/h power scaled so that the energy per km reaches airFastEnergyFactor x the
+ * 250 km/h figure at the fast cruise speed [P, J105]; the wing configuration is not modelled from first principles.
+ */
+export function airCruiseShaftW(p: Params, vMps: number, cruiseKmh = p.airCruiseKmh, massKg = p.massKg): number {
+  const v0 = kmhToMps(p.airCruiseKmh);
+  if (cruiseKmh <= p.airCruiseKmh || vMps <= v0) return cruisePowerW(p, vMps, massKg);
+  const vF = kmhToMps(cruiseKmh);
+  const f = Math.min(1, (vMps - v0) / Math.max(1e-6, vF - v0));
+  return cruisePowerW(p, v0, massKg) * (vMps / v0) * (1 + (p.airFastEnergyFactor - 1) * f);
+}
+
+/** Cruise energy per km from the battery (kWh/km). Five Air: about 1.35 at 250 km/h (1.1 optimistic); 1.68 at 350 km/h. */
+export function airEnergyPerKm(p: Params, cruiseKmh = p.airCruiseKmh): number {
+  const v = kmhToMps(cruiseKmh);
+  return ((airCruiseShaftW(p, v, cruiseKmh) / p.airDriveEff / v) * 1000) / J_PER_KWH;
 }
 
 /** Planning hover budget: two minutes of hover per flight (take-off plus landing), from the battery, kWh. */
@@ -262,12 +305,12 @@ export function hoverBudgetKWh(p: Params): number {
   return ((hoverPowerW(p) / p.airDriveEff) * 120) / J_PER_KWH;
 }
 
-/** Planning energy for one flight of d km: hover budget + d × cruise energy per km (kWh). */
+/** Planning energy for one flight of d km: hover budget + d × cruise energy per km at the hop's cruise speed (kWh). */
 export function airHopEnergyKWh(p: Params, distanceKm: number): number {
-  return hoverBudgetKWh(p) + distanceKm * airEnergyPerKm(p);
+  return hoverBudgetKWh(p) + distanceKm * airEnergyPerKm(p, airHopCruiseKmh(p, distanceKm));
 }
 
-/** Air range with the reserve, (1 − reserve) × pack − hover budget, divided by cruise energy per km (km). */
+/** Air range with the reserve, (1 − reserve) × pack − hover budget, divided by cruise energy per km (km). Five Air: 129.9 km (under 130). */
 export function airRangeKm(p: Params): number {
   if (discAreaM2(p) <= 0) return 0;
   return Math.max(0, ((1 - p.airReserveFraction) * usableBatteryKWh(p) - hoverBudgetKWh(p)) / airEnergyPerKm(p));
@@ -283,9 +326,14 @@ export function discLoading(p: Params): number {
   return hoverThrustN(p) / discAreaM2(p);
 }
 
-/** Planning block time of an air hop (timing model, plan §4.1): 4 + d / 250 × 60 minutes. */
-export function airHopTimingModelMin(distanceKm: number, cruiseKmh = 250): number {
-  return 4 + (distanceKm / cruiseKmh) * 60;
+/**
+ * Block time of an air hop in the timing model (J105): overhead + d / cruise × 60 minutes. The overhead is
+ * 2.41 min at 250 km/h and 2.52 min at 350 km/h (the 0.2 g transition to 350 takes v / 2a = 24.8 s).
+ * 30 km: 9.61 min; 89 km at 350: 17.8 min.
+ */
+export function airHopTimingModelMin(distanceKm: number, p?: Params): number {
+  const kmh = p ? airHopCruiseKmh(p, distanceKm) : distanceKm >= 60 && distanceKm <= 104.7 ? 350 : 250;
+  return (kmh > 250 ? 2.52 : 2.41) + (distanceKm / kmh) * 60;
 }
 
 export function isFiniteAll(...xs: number[]): boolean {

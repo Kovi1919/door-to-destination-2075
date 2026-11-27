@@ -5,7 +5,7 @@ import { MODELS, MODEL_IDS, maxPlatoonFor } from '../data/models';
 import { NO_FAULTS, ROUTES, routeById } from '../data/routes';
 import { runSimulation } from '../simulation/simulator';
 import { MODE_LABEL } from '../simulation/stateMachine';
-import { airEnergyPerKm, airRangeKm, draftRatio, hoverPowerW, kmhToMph, kmhToMps, platoonFeasible, platoonGap, safeGapM, waysideEnergyPerPodKm, roadRangeKm } from '../simulation/physics';
+import { airEnergyPerKm, airRangeKm, draftRatio, headwaySpacingM, hoverPowerW, kmhToMph, kmhToMps, laneCapacityPerH, platoonFeasible, platoonGap, safeGapM, waysideEnergyPerPodKm, roadRangeKm } from '../simulation/physics';
 import { download, eventsToCSV, toCSV, toJSON } from '../simulation/export';
 import { PlaybackClock, findIndex, sampleAt } from './playback';
 import { demoPose, rotorStageLabel } from '../scene/rotorAnimation';
@@ -20,7 +20,7 @@ const FAULTS: { key: FaultKey; label: string; help: string; group: 'Air' | 'High
   { key: 'hiveLinkLost', group: 'Air', label: 'Hive link lost', help: 'The pod flies its filed plan on its own sensors; other pods know its tube.' },
   { key: 'reservationCancelled', group: 'High-speed', label: 'Highway slot cancelled', help: 'Slot withdrawn before the on-ramp: the approach is refused and the pod stays in road mode.' },
   { key: 'misalignment', group: 'High-speed', label: 'Pod off-centre in the guide channel', help: 'Lateral error outside tolerance: re-centre once, then abort. The linear motor never takes a misaligned pod.' },
-  { key: 'lossOfLift', group: 'High-speed', label: 'Loss of lift at cruise', help: 'Skid damage: the pod settles on its skid glide pads and brakes at the emergency rate; the wheels stay up. Platoon followers brake together.' },
+  { key: 'lossOfLift', group: 'High-speed', label: 'Loss of lift at cruise', help: 'Skid damage: the pod settles on its skid glide pads and brakes at the emergency rate; the wheels stay up. In the later-upgrade platoon, followers brake together.' },
   { key: 'guidewayPowerLoss', group: 'High-speed', label: 'Guideway power loss', help: 'No thrust: eddy-current braking; the passive Halbach skids keep lifting with no power; wheels down at low speed, safe stop.' },
 ];
 
@@ -33,7 +33,7 @@ const LANE_LABEL: Partial<Record<string, string>> = {
   MAGLEV_BRAKE: ' · exit lane',
 };
 const SLOW_MO_SPEED = 2;
-const DEFAULT_SPEED: Record<string, number> = { orseg: 60, airhop30: 20, trafficRequest: 20, urban: 5, mixed: 20, intercity: 60, research800: 60 };
+const DEFAULT_SPEED: Record<string, number> = { csorvas: 60, airhop30: 20, trafficRequest: 20, urban: 5, mixed: 20, intercity: 60, research800: 60 };
 
 const COLORS = {
   battery: 'var(--series-1)',
@@ -46,9 +46,9 @@ const COLORS = {
 const reducedMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function App() {
-  const [routeId, setRouteId] = useState('orseg');
+  const [routeId, setRouteId] = useState('csorvas');
   const [modelId, setModelId] = useState<ModelId>('five');
-  const [platoonSize, setPlatoonSize] = useState(12);
+  const [platoonSize, setPlatoonSize] = useState(1);
   const [edits, setEdits] = useState<Partial<Params>>({});
   const [faults, setFaults] = useState<FaultConfig>(NO_FAULTS);
   const [camera, setCamera] = useState<CameraMode>('follow');
@@ -287,7 +287,7 @@ export function App() {
             <div className="hud-foot muted">
               {(smp.s / 1000).toFixed(2)} km · {rec.surface}
               {rec.onGuideway ? ' · own maglev' : ''}
-              {rec.platoonSize > 1 ? ` · platoon of ${rec.platoonSize}, ${rec.platoonGapM.toFixed(1)} m gaps` : ''}
+              {rec.platoonSize > 1 ? ` · later-upgrade platoon of ${rec.platoonSize}, ${rec.platoonGapM.toFixed(1)} m gaps` : rec.mode === 'MAGLEV_CRUISE' ? ` · ${effParams.headwayS} s headway, ${result.headwayM.toFixed(0)} m` : ''}
               {rec.surface === 'guideway' ? (LANE_LABEL[rec.mode] ?? '') : ''}
               {rec.skidPadContact ? ' · ON SKID GLIDE PADS' : ''}
               {rec.parachute ? ' · PARACHUTE' : ''}
@@ -417,11 +417,11 @@ export function App() {
           )}
           <label className="field">
             <span>
-              Virtual platoon in the full-speed lane: <b>{Math.min(platoonSize, maxPods)}</b> {Math.min(platoonSize, maxPods) === 1 ? 'pod (solo, no drafting)' : 'uncoupled pods'}
+              Full-speed lane: <b>{Math.min(platoonSize, maxPods) === 1 ? `baseline, ${effParams.headwayS} s headway` : `${Math.min(platoonSize, maxPods)}-pod close-gap platoon (later upgrade, if trials prove it)`}</b>
             </span>
             <input type="range" min={1} max={maxPods} value={Math.min(platoonSize, maxPods)} onChange={(e) => setPlatoonSize(Number(e.target.value))} aria-label="Platoon size" />
             <span className="small muted">
-              {hasGuideway ? '' : 'No guideway leg on this route. '}Every pod runs on its own built-in maglev; nothing is coupled. Gap {flownGap.toFixed(1)} m (safe gap {gapInfo.gapM.toFixed(1)} m
+              {hasGuideway ? '' : 'No guideway leg on this route. '}Every pod runs on its own built-in maglev; nothing is coupled. Baseline: {effParams.headwayS} s headway = {headwaySpacingM(effParams, vHw).toFixed(0)} m at {(vHw * 3.6).toFixed(0)} km/h, {laneCapacityPerH(effParams).toFixed(0)} pods an hour per lane, block braking, solo drag {soloPerPodKm.toFixed(2)} kWh per pod-km. Later upgrade [S], slider above 1: gap {flownGap.toFixed(1)} m (safe gap {gapInfo.gapM.toFixed(1)} m
               {gapInfo.equalBraking ? ' = latency ' + gapInfo.latencyM.toFixed(1) + ' m + margin' : ', followers brake weaker: +' + gapInfo.brakingMismatchM.toFixed(0) + ' m'}){platoonOk ? '' : ': too large, pods run solo'}. Follower drag ×
               {draftRatio(effParams, flownGap).toFixed(2)}.
             </span>
@@ -618,21 +618,21 @@ function Assumptions() {
           Air (v3 roof rotors: two flush roof rails, four arms in an X, a coaxial pair of open 2.3 m rotors at each tip, 8 motors and 8 battery strings): hover shaft power
           P = T^1.5 / √(2ρA) × 0.905 (coaxial) / FM 0.75, with T = weight × 1.07 (download on the roof) and A = 4 discs (Five Air ≈ 450 kW); 92 % from battery to shaft. Cruise at 250 km/h,
           wingless, rotor pods tilted about 11°: induced k·W²/(2ρv·πb²/4) + parasite ½ρ(CdA + 0.19)v³ + rotor profile power (Five Air ≈ 119 + 131 + 61 = 311 kW shaft, 1.35 kWh/km; optimistic
-          case about 1.1). Transition and approach blend hover and cruise power by speed. Descent and braking energy is not recovered.
+          case about 1.1). Two-speed rule (J105): hops of 60 to about 105 km fly at 350 km/h with arm-fairing wings and slowed rotors, 1.353 × 1.24 = 1.68 kWh/km [P]; shorter hops, and longer ones under 130 km, fly at 250 km/h. Both limits come from the battery and reserve rule. Transition and approach blend hover and cruise power by speed. Descent and braking energy is not recovered.
         </li>
         <li>Air clearance (the Hive): rotors, take-off mass, clear circle (30 m, 24 m for the Duo), wind 15 m/s and gusts 20 m/s, icing, and a 20 % battery reserve on the planned energy (two minutes of hover + distance × cruise energy). Never from moving traffic, trunks or the guideway.</li>
         <li>
           High-speed: a multi-lane maglev highway. Each pod has its OWN built-in maglev: two passive Halbach-array skids under the floor. It enters the speed-up lane on its wheels, the track's linear
           synchronous motor (0.85 efficiency) takes it, the skids lift it from about 50 km/h (lift grows with speed) and the wheels retract. It MERGES into a slot in the full-speed lane, cruises, moves to the
-          EXIT lane, brakes, puts its wheels down and rolls off. No sleds, no trains. Magnetic drag: m·g / (L/D), with L/D 200 at 550 km/h, growing with speed [S]; other losses 20 N (placeholder). The
+          EXIT lane, brakes, puts its wheels down and rolls off. No sleds, no trains. Magnetic drag: m·g / (L/D), with L/D 200 at 550 km/h, growing with speed (about 218 at 600) [S]; other losses 20 N (placeholder). The
           track charges the battery by induction while the pod cruises (150 kW, 0.9 efficiency [S]).
         </li>
         <li>
-          Virtual platoons: in the full-speed lane the shared traffic model runs uncoupled pods a few metres apart. A follower's drag is solo drag × r, with r = 1 − (1 − 0.267)·exp(−gap / pod length)
+          Spacing: the BASELINE is a 2 s headway in the full-speed lane (about 333 m at 600 km/h, 1,800 pods an hour per lane, block braking), so every pod pays the solo drag (2.54 kWh per pod-km, about 1,520 kW). Close-gap virtual platoons are a LATER UPGRADE only, if trials prove it [S]: the shared traffic model would run uncoupled pods a few metres apart. A follower's drag is solo drag × r, with r = 1 − (1 − 0.267)·exp(−gap / pod length)
           [S]; the leader gets no benefit. The safe gap is v·τ + margin when every follower can brake at least as hard as any pod can (the equal-braking rule; τ = 20 ms brake-command latency through
-          the shared model and the track's linear motor); if followers brake weaker, the gap grows by v²/2·(1/a_f − 1/a_l) and above 50 m the pod runs solo at moving-block spacing.
+          the shared model and the track's linear motor); if followers brake weaker, the gap grows by v²/2·(1/a_f − 1/a_l) and above 50 m the pod runs solo at the baseline headway.
         </li>
-        <li>Speeds: road 130 km/h service, guideway cruise 550 km/h (max 600). The old 400 km/h solo cap is removed (it was an energy rule, not a safety limit); the solo figure is shown instead. 800 km/h exists only in the research scenario and is unvalidated.</li>
+        <li>Speeds: road 130 km/h service, guideway cruise 600 km/h (J105, was 550; also the maximum). The old 400 km/h solo cap is removed (it was an energy rule, not a safety limit); the solo figure is shown instead. 800 km/h exists only in the research scenario and is unvalidated.</li>
         <li>Loss of lift (skid damage): the pod settles on its skid glide pads and brakes at 0.3 g; the wheels stay up. Guideway power loss: eddy-current braking at 0.2 g; the passive skids keep lifting with no power until the wheels come down at low speed.</li>
         <li>Air faults: one of 8 rotors out (re-trim, about 477 kW, worst motor 82 kW of 100; land at the nearest pad); a whole arm lost (rotors braked in 0.4 s, whole-pod parachute fired aft and up from the tail deck above 60 m; descent on three arms below); a battery string fault (one string per rotor: the one-rotor-out case, land now); Hive link lost (fly the filed plan).</li>
       </ul>

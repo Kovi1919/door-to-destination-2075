@@ -88,14 +88,14 @@ export class CruiseScene {
     this.pitch = lerp(this.pitch, .32 * clamp(o.climb, -1, 1), 1 - Math.exp(-dt * 2)); this.craft.rotation.set(Math.sin(this.t * .5) * .02, 0, this.pitch);
     const thrust = this.mode === 'SP1' ? clamp(o.climb * 2, 0, 1) : this.mode === 'SP1O' ? clamp(.35 + o.climb, 0, 1) : .55;
     this.vehicle.userData.setThrust(thrust, this.t, alt > 40);
-    this.heat.material.opacity = this.mode === 'HX5' ? .5 : sp && alt < 90 ? .35 * (1 - alt / 90) : 0;
+    this.heat.material.opacity = this.mode === 'HX5' ? .5 * (1 - (o.slow || 0)) : sp && alt < 90 ? .35 * (1 - alt / 90) : 0;
     // camera: a slow arc from behind the wing round to the nose, high enough to see the horizon curve
     const L = this.vehicle.userData.len, a = 2.25 - this.t * .085, d = L * 1.75;
     const want = V3(Math.cos(a) * d, L * (.26 + .06 * Math.sin(this.t * .2)), Math.sin(a) * d), look = V3(L * .04, 2 + L * .02, 0);
     if (!this.camInit) { this.camera.position.copy(want); this.camInit = true; }
     this.camera.position.lerp(want, 1 - Math.exp(-dt * 2.5)); this.camera.lookAt(look);
     this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position);
-    this.st = { alt, phase: sp ? (alt > 90 ? 'Above the air · black sky, the Earth’s curve below' : 'Climbing out of the air') : this.mode === 'HX5' ? 'Cruise at 26 km · Mach 5 · the sky above is deep indigo' : 'Cruise at 17 km · Mach 1.7 · far above the weather' };
+    this.st = { alt, phase: sp ? (alt > 90 ? 'Above the air · black sky, the Earth’s curve below' : 'Climbing out of the air') : this.mode === 'HX5' ? (o.slow > .5 ? 'Over land · subsonic at 12 km, no sonic boom on the ground · Mach 5 again at the coast' : 'Cruise at 26 km · Mach 5 · the sky above is deep indigo') : 'Cruise at 17 km · Mach 1.7 · far above the weather' };
   }
   telemetry() { return this.st || {}; }
 }

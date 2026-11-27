@@ -84,6 +84,11 @@ export interface Params {
   eddyBrakeG: number;
   // air operations
   airCruiseKmh: number;
+  /** J105 two-speed rule: hops from airFastMinKm up to the fast band's battery range (about 105 km, derived) fly at airFastCruiseKmh. */
+  airFastCruiseKmh: number;
+  airFastMinKm: number;
+  /** Energy per km in the fast band against the 250 km/h figure (arm-fairing wings, slowed rotors). */
+  airFastEnergyFactor: number;
   liftColumnM: number;
   airCruiseAltM: number;
   climbRateMps: number;
@@ -121,6 +126,8 @@ export interface Params {
   maglevRegenEff: number;
   trailingCdAIncrement_m2: number;
   podLengthM: number;
+  /** BASELINE spacing in the full-speed lane (bible 14, 26 Nov 2026): headway in seconds, block braking. */
+  headwayS: number;
   platoonGapM: number;
   platoonMaxGapM: number;
   reactionTimeS: number;
@@ -359,6 +366,8 @@ export interface SimResult {
   paramSetVersion: string;
   modelId: ModelId;
   platoonSize: number;
+  /** Baseline spacing in the full-speed lane, m (the set headway at cruise speed; about 333 m at 2 s and 600 km/h). */
+  headwayM: number;
   seed: number;
   stepSeconds: number;
   records: TelemetryRecord[];

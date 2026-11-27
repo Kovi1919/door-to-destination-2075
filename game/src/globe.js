@@ -3,6 +3,7 @@
 // Earth radius = 1 unit (6,371 km).
 import * as THREE from 'three';
 import { isLand, ISLANDS } from './geo.js';
+import BORDERS from '../data/borders.json';
 import { V3, ll2v, v2ll, clamp, lerp, smooth, DEG, mulberry32, basic, makeCanvas, canvasTex } from './util.js';
 import { MODE } from './modes.js';
 
@@ -117,6 +118,12 @@ export class Globe {
     for (let lon = -180; lon < 180; lon += 30) for (let lat = -84; lat < 84; lat += 3) { gp.push(...ll2v(lat, lon, 1.001).toArray(), ...ll2v(lat + 3, lon, 1.001).toArray()); }
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
     this.root.add(new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0x2a5a80, transparent: true, opacity: .16, depthWrite: false })));
+    // country borders (Natural Earth 1:50m, land borders only)
+    { const raw = atob(BORDERS.segs), n = raw.length / 2, bp = new Float32Array(n / 2 * 3), v = V3();
+      const at = (k) => { const lo = raw.charCodeAt(k * 2) | (raw.charCodeAt(k * 2 + 1) << 8); return (lo << 16 >> 16) / 100; };
+      for (let k = 0, o = 0; k < n; k += 2, o += 3) { ll2v(at(k + 1), at(k), 1.0018, v); bp[o] = v.x; bp[o + 1] = v.y; bp[o + 2] = v.z; }
+      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+      this.borders = new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: .42, depthWrite: false })); this.root.add(this.borders); }
   }
   _markers() {
     this.markerGroup = new THREE.Group(); this.root.add(this.markerGroup);
@@ -124,12 +131,12 @@ export class Globe {
     this.glowTex = tex;
     const mk = (lat, lon, color, size, h = 1.004) => {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-      s.position.copy(ll2v(lat, lon, h)); s.scale.setScalar(size); this.markerGroup.add(s); return s;
+      s.position.copy(ll2v(lat, lon, h)); s.scale.setScalar(size); s.userData.base = size; this.markerGroup.add(s); return s;
     };
     this.placeMarkers = {};
     for (const p of this.data.places) {
-      const home = p.id === 'orseg', s = mk(p.lat, p.lon, home ? 0x7fe0a0 : 0xffffff, home ? .06 : p.major ? .045 : .032); this.placeMarkers[p.id] = s;
-      const L = this.addLabel(home ? 'Home · Őrség village' : p.name, ll2v(p.lat, p.lon, 1.006), 'place' + (p.major ? ' featured' : ' minor') + (home ? ' home' : ''), p.id); L.minor = !p.major;
+      const s = mk(p.lat, p.lon, 0xffffff, p.major ? .045 : .032); this.placeMarkers[p.id] = s;
+      const L = this.addLabel(p.name, ll2v(p.lat, p.lon, 1.006), 'place' + (p.major ? ' featured' : ' minor'), p.id); L.minor = !p.major;
     }
     for (const h of this.data.hubs) {
       if (h.kind === 'gate') { mk(h.lat, h.lon, h.equatorial ? 0xffc93c : 0x38d6ff, .03); }
@@ -197,6 +204,23 @@ export class Globe {
     g.userData.dart = dart;
     return g;
   }
+  /** The 2075 airport network (every airport serves hypersonic airliners and spaceplanes): a glowing point at each,
+   *  brighter where the airport is one of the timing model's hubs. Hidden until shown. */
+  setAirports(list) {
+    if (this.airports) { this.root.remove(this.airports); this.airports.geometry.dispose(); }
+    const pos = [], col = [], c = new THREE.Color();
+    // new airports green, the timing model's hubs gold, today's large airports bright blue, medium pale blue, small grey,
+    // spaceports and Gates violet; small ones drawn first so the larger ones sit on top
+    const rank = { small: 0, medium: 1, large: 2, spaceport: 3, gate: 3, hub: 3, new: 4 };
+    const colour = (a) => a.size === 'new' ? 0x6dff9e : a.model_hub ? 0xffc93c : { large: 0x4fe0ff, medium: 0x9fd2ee, small: 0x71879c, spaceport: 0xc79bff, gate: 0xc79bff, hub: 0xffc93c }[a.size] ?? 0x9fb8d0;
+    for (const a of [...list].sort((p, q) => (rank[p.size] ?? 1) - (rank[q.size] ?? 1))) { const v = ll2v(a.lat, a.lon, 1.0035 + (rank[a.size] ?? 1) * .0004); pos.push(v.x, v.y, v.z); c.set(colour(a)); col.push(c.r, c.g, c.b); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    if (!this.ringTex) this.ringTex = canvasTex(makeCanvas(64, 64, (x) => { x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(32, 32, 22, 0, 7); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(32, 32, 7, 0, 7); x.fill(); }));
+    this.airports = new THREE.Points(g, new THREE.PointsMaterial({ size: .044, map: this.ringTex, alphaTest: .35, vertexColors: true, transparent: false, depthWrite: true, sizeAttenuation: true, toneMapped: false }));
+    this.airports.visible = !!this.showAirports; this.root.add(this.airports);
+  }
+  // while the airports are shown the dotted land steps back, so the airports read clearly against the plain globe and its borders
+  setAirportsVisible(on) { this.showAirports = on; if (this.airports) this.airports.visible = on; if (this.dots) this.dots.visible = !on; }
   // mark the chosen start and destination on the globe
   setSelected(o, d) { for (const L of this.labels) { if (!L.id) continue; L.sel = L.id === o || L.id === d; L.el.classList.toggle('from', L.id === o); L.el.classList.toggle('to', L.id === d); } }
   setPlaceLabels(v) { for (const L of this.labels) if (L.cls && L.cls.startsWith('place')) L.hidden = !v; }
@@ -226,6 +250,25 @@ export class Globe {
   }
 
   // ---------------------------------------------------------------- routes
+  /** name the airports of the planned journey on the globe: [{ name, lat, lon }] */
+  setRouteAirports(list) {
+    for (const L of this.airLabels || []) { L.el.remove(); const i = this.labels.indexOf(L); if (i >= 0) this.labels.splice(i, 1); }
+    this.airLabels = (list || []).map((a) => { const L = this.addLabel('✈ ' + a.name, ll2v(a.lat, a.lon, 1.006), 'air'); L.air = true; return L; });
+    this._lord = null;
+  }
+  /** the airport of the network layer nearest to a point on screen (CSS px), within r px: { name, x, y } or null */
+  airportAt(x, y, w, h, list, r = 9) {
+    if (!this.showAirports || !list) return null;
+    const v = V3(), cp = this.camera.position; let best = null, bd = r * r;
+    for (const a of list) {
+      const p = a._v || (a._v = ll2v(a.lat, a.lon, 1.004)); if (p.dot(cp) < 1) continue;          // behind the Earth
+      v.copy(p).project(this.camera); const dx = (v.x * .5 + .5) * w - x, dy = (-v.y * .5 + .5) * h - y, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = { a, x: x - dx, y: y - dy }; }
+    }
+    return best;
+  }
+  /** light one step of the drawn route (the planner's step ribbon); -1 lights them all */
+  highlightLeg(i) { for (const c of this.routeGroup.children) if (c.material) c.material.opacity = i < 0 || c.userData.leg === i ? .95 : .18; }
   clearRoute() { while (this.routeGroup.children.length) { const c = this.routeGroup.children.pop(); c.geometry?.dispose(); } this.vehicle.visible = false; }
   drawRoute(legs) {
     this.clearRoute();
@@ -234,8 +277,10 @@ export class Globe {
       const P = this.legPaths[i]; if (!P) return;
       const pts = []; for (let k = 0; k <= 96; k++) pts.push(P(k / 96));
       const g = new THREE.BufferGeometry().setFromPoints(pts);
-      const col = new THREE.Color(MODE[l.mode]?.color || '#ffffff');
-      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: .9, depthWrite: false, toneMapped: false }));
+      const col = new THREE.Color(MODE[l.mode]?.color || '#ffffff'), slow = new THREE.Color('#ffd27a'), cs = [], c = new THREE.Color();
+      for (let k = 0; k <= 96; k++) { c.copy(col).lerp(slow, hx5Sub(l, k / 96)); cs.push(c.r, c.g, c.b); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
+      const line = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .9, depthWrite: false, toneMapped: false }));
       line.userData.leg = i; this.routeGroup.add(line);
     });
   }
@@ -245,11 +290,15 @@ export class Globe {
     const a = ll2v(l.from[0], l.from[1]), b = ll2v(l.to[0], l.to[1]);
     const prof = altitudeProfile(l);
     let wps = null;
-    if (l.flight && l.flight.routing === 'waypoints') wps = [l.from, ...l.flight.waypoints, l.to].map((p) => ll2v(p[0], p[1]));
+    if (l.flight && (l.flight.routing === 'waypoints' || l.flight.routing === 'sea')) wps = [l.from, ...l.flight.waypoints, l.to].map((p) => ll2v(p[0], p[1]));
+    if (l.path && l.path.length > 2) wps = l.path.map((p) => ll2v(p[0], p[1]));        // a ground leg along its real way over land
     const longWay = l.flight && l.flight.routing === 'long_way';
     const om = a.angleTo(b), axis = V3().crossVectors(a, b).normalize();
     if (axis.lengthSq() < 1e-9) axis.set(0, 1, 0);
     let segs = null;
+    // SP-1/O: the cruise runs due south (or north) along the Gate's meridian to the equator, then the climb runs along the ring
+    const cS = sp1oCruiseShare(l);
+    if (cS > .02) { const e = ll2v(0, l.from[1]); return (s, out = V3()) => { const p = s < cS ? slerp(a, e, s / cS) : slerp(e, b, (s - cS) / (1 - cS)); return out.copy(p).normalize().multiplyScalar(1 + kmToU(prof(s)) + .0016); }; }
     if (wps) { segs = []; let tot = 0; for (let i = 0; i < wps.length - 1; i++) { const w = wps[i].angleTo(wps[i + 1]); segs.push([wps[i], wps[i + 1], tot, w]); tot += w; } segs.tot = tot; }
     return (s, out = V3()) => {
       let p;
@@ -297,15 +346,24 @@ export class Globe {
   }
   updateLabels(w, h, visible = true) {
     const cam = this.camera, v = V3(), cp = this.camera.position, show = visible;
-    for (const L of this.labels) {
-      if (!show || L.hidden || (L.minor && !L.sel && this.cam.dist > 2.75)) { L.el.style.display = 'none'; continue; }
+    // place markers keep a sensible size on screen: seen from close by (the chase view of a flight) they shrink, so they never turn into blobs
+    for (const s of this.markerGroup.children) if (s.userData.base) { const k = clamp(s.getWorldPosition(v).distanceTo(cp) / 2.4, .1, 1); s.scale.setScalar(s.userData.base * k); }
+    const placed = [], order = this._lord || (this._lord = []);
+    if (order.length !== this.labels.length) { order.length = 0; order.push(...this.labels); order.sort((a, b) => (a.air ? 0 : a.minor ? 2 : 1) - (b.air ? 0 : b.minor ? 2 : 1)); }
+    for (const L of order.slice().sort((a, b) => (b.sel ? 1 : 0) - (a.sel ? 1 : 0))) {
+      if (!show || L.hidden) { L.el.style.display = 'none'; continue; }
       v.copy(L.pos);
       // hide labels behind the Earth
       const occluded = L.pos.length() < 1.2 ? v.clone().normalize().dot(cp.clone().sub(L.pos).normalize()) < .08 : rayHitsEarth(cp, L.pos);
       v.project(cam);
       if (occluded || v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) { L.el.style.display = 'none'; continue; }
+      const sx = (v.x * .5 + .5) * w, sy = (-v.y * .5 + .5) * h;
+      // a label is about 6.4 px a letter and 20 px high, drawn up and to the right of its point
+      const bw = (L.el.textContent.length * (L.minor ? 6 : 6.6) + 16), box = [sx + 8, sy - 26, sx + 8 + bw, sy - 6];
+      if (!L.sel && !L.air && placed.some((q) => box[0] < q[2] && q[0] < box[2] && box[1] < q[3] && q[1] < box[3])) { L.el.style.display = 'none'; continue; }
+      placed.push(box);
       L.el.style.display = 'block';
-      L.el.style.transform = `translate(${(v.x * .5 + .5) * w}px, ${(-v.y * .5 + .5) * h}px)`;
+      L.el.style.transform = `translate(${sx}px, ${sy}px)`;
     }
   }
 }
@@ -321,10 +379,19 @@ export function slerp(a, b, t) { const om = a.angleTo(b); if (om < 1e-7) return 
 /** The share of an SP-1/O leg's time spent in the hypersonic cruise to the equator (0 for a runway on the equator). */
 export const SP1O_CRUISE_KMH = 8700;
 export function sp1oCruiseShare(l) { return l.mode === 'SP1O' && l.km > 700 && l.min > 0 ? clamp(l.km / SP1O_CRUISE_KMH * 60 / l.min, 0, .8) : 0; }
+/** HX-5 over land (job J100): 0 over sea and the poles, 1 where the sea route has to cross land and the aircraft flies
+ *  subsonic at 12 km; s is the fraction of the flown path. The stretches come from the timing model's land grid. */
+export const HX5_SUB_ALT = 12;
+export function hx5Sub(l, s) {
+  const R = l.mode === 'HX5' && l.flight && l.flight.subsonic; if (!R) return 0;
+  const e = clamp(90 / Math.max(l.km || 1, 1), .004, .04);       // about 90 km to slow down or speed up
+  let k = 0; for (const [a, b] of R) k = Math.max(k, Math.min(smooth((s - a + e) / e), smooth((b + e - s) / e)));
+  return k;
+}
 export function altitudeProfile(l) {
   const km = Math.max(l.km || 1, 1), m = l.mode;
   const ramp = (s, climbKm, descKm, top) => { const a = clamp(climbKm / km, .02, .45), b = clamp(descKm / km, .02, .45); return top * Math.min(smooth(s / a), smooth((1 - s) / b)); };
-  if (m === 'HX5') return (s) => ramp(s, 450, 400, 26);
+  if (m === 'HX5') return (s) => { const h = ramp(s, 450, 400, 26); return h - Math.max(0, h - HX5_SUB_ALT) * hx5Sub(l, s); };
   if (m === 'QSA') return (s) => ramp(s, 250, 220, 17);
   if (m === 'SP1') { const ap = clamp(100 + km / 200, 120, 220); return (s) => ap * Math.pow(Math.sin(Math.PI * clamp(s, 0, 1)), .8); }
   if (m === 'SP1O') {   // one flight in two phases: an air-breathing cruise at about Mach 8 and 32 km to the equator, then the rocket climb to 500 km

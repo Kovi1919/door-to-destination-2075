@@ -2,23 +2,23 @@ import type { RoutePreset, FaultConfig } from '../types';
 
 export const ROUTES: RoutePreset[] = [
   {
-    id: 'orseg',
-    name: 'Village → port by air → maglev (Őrség: 32 km air + 367 km)',
+    id: 'csorvas',
+    name: 'Town → port by air → maglev (Csorvás: 20 km air + 671 km)',
     description:
-      'Global plan §5a, first legs: lift off from the meadow beside a farmhouse in Őriszentpéter, fly 32 km to the Zalaegerszeg high-speed road port, enter the maglev highway on its own built-in maglev, speed up in the merge lane, join a 12-pod virtual platoon in the full-speed lane and ride 367 km at 550 km/h, then leave by the exit lane at the Adriatic Gate terminal near Pula.',
-    defaultPlatoonSize: 12,
+      'Pair 1 (Csorvás → Singapore), first legs: lift off from the clear circle beside a house in Csorvás, fly 20.3 km to the Békéscsaba high-speed road port, enter the maglev highway on its own built-in maglev, speed up in the merge lane, merge into the full-speed lane at the 2 s headway (about 333 m to the pod ahead) and ride 670.8 km at 600 km/h, then leave by the exit lane at the Adriatic Gate terminal near Pula.',
+    defaultPlatoonSize: 1,
     defaultModel: 'five',
     legs: [
-      { kind: 'air', label: 'Air: meadow at Őriszentpéter → Zalaegerszeg port pad deck', lengthM: 32000, takeoffFrom: 'doorstep', clearCircleM: 40, landingAt: 'Zalaegerszeg port pad deck' },
+      { kind: 'air', label: 'Air: Csorvás → Békéscsaba port pad deck', lengthM: 20300, takeoffFrom: 'doorstep', clearCircleM: 40, landingAt: 'Békéscsaba port pad deck' },
       { kind: 'road', label: 'Pad deck to the highway on-ramp', lengthM: 600, limitKmh: 30 },
-      { kind: 'guideway', label: 'Guideway 367 km via Slovenia to Pula', lengthM: 367000 },
+      { kind: 'guideway', label: 'Guideway 671 km to Pula', lengthM: 670800 },
       { kind: 'road', label: 'Off-ramp to the Gate terminal kerb', lengthM: 2500, limitKmh: 60 },
     ],
   },
   {
     id: 'airhop30',
     name: 'Air hop 30 km (doorstep → district port pad)',
-    description: 'Door-to-pad flight: Hive clearance, roof rotors out (rail doors, arms, blades), vertical climb to 150 m, transition, 250 km/h cruise, approach, vertical landing, rotors stowed in the roof rails, then a short drive.',
+    description: 'Door-to-pad flight: Hive clearance, roof rotors out (rail doors, arms, blades), vertical climb to 150 m, transition, 250 km/h cruise (hops under 60 km), approach, vertical landing, rotors stowed in the roof rails, then a short drive.',
     defaultPlatoonSize: 1,
     defaultModel: 'five',
     legs: [
@@ -52,8 +52,8 @@ export const ROUTES: RoutePreset[] = [
   },
   {
     id: 'mixed',
-    name: 'Road + 60 km solo on the maglev highway (no platoon) + road',
-    description: 'Short hop on the maglev highway with no platoon to join: the pod runs alone at 550 km/h (no solo cap since J35) and pays the full solo drag.',
+    name: 'Road + 60 km on the maglev highway + road',
+    description: 'Short hop on the maglev highway at the 2 s baseline headway: the pod runs alone at 600 km/h (no solo cap since J35) and pays the full solo drag.',
     defaultPlatoonSize: 1,
     legs: [
       { kind: 'road', label: 'Door to port', lengthM: 5000, limitKmh: 80 },
@@ -63,9 +63,9 @@ export const ROUTES: RoutePreset[] = [
   },
   {
     id: 'intercity',
-    name: 'Intercity 500 km (multi-lane highway, platoon of 12)',
-    description: 'City pair on the multi-lane maglev highway: the pod runs on its own built-in maglev, speeds up in the merge lane, drafts in a 12-pod virtual platoon (uncoupled, a few metres apart) in the full-speed lane at 550 km/h, and leaves by the exit lane.',
-    defaultPlatoonSize: 12,
+    name: 'Intercity 500 km (multi-lane highway, 2 s headway)',
+    description: 'City pair on the multi-lane maglev highway: the pod runs on its own built-in maglev, speeds up in the merge lane, cruises in the full-speed lane at 600 km/h at the 2 s baseline headway (about 333 m apart, block braking, solo drag), and leaves by the exit lane. Close-gap platooning (6 m) is a later upgrade only, if trials prove it: set the platoon slider above 1 to see it [S].',
+    defaultPlatoonSize: 1,
     legs: [
       { kind: 'road', label: 'Door to port (motorway)', lengthM: 12000, limitKmh: 130 },
       { kind: 'guideway', label: 'Guideway 500 km', lengthM: 500000 },
@@ -75,7 +75,7 @@ export const ROUTES: RoutePreset[] = [
   {
     id: 'research800',
     name: '800 km/h research scenario (UNVALIDATED)',
-    description: 'Sensitivity case only. Drag, noise, energy, guideway geometry and stopping distance at 800 km/h are unvalidated.',
+    description: 'Sensitivity case only. Drag, noise, energy, guideway geometry and stopping distance at 800 km/h are unvalidated. It runs with the later-upgrade close-gap platoon (12 pods) [S], not the 2 s baseline headway, because a solo pod is capped at 600 km/h.',
     defaultPlatoonSize: 12,
     research: true,
     paramOverrides: { maglevComfortG: 0.15 },

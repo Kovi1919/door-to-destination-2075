@@ -1,0 +1,6 @@
+landmass_a,landmass_b,name,state,tag,used_by_model,note
+hainan,,Qiongzhou Strait bridge (Hainan to Guangdong),officially planned,[P],y,"Lets the Wenchang Gate reach Hong Kong and Hanoi by high-speed road. Without it those legs would have no land link"
+bintan,,none,,[F],y,"Bintan has no fixed link to Singapore or the mainland, so ground legs from the Riau Gate are not possible: the pod flies the strait (air hop, under 130 km)"
+,,Johor-Singapore Causeway,exists,[F],n,"Singapore counts as joined to the mainland"
+,,Channel Tunnel,exists,[F],n,"Great Britain counts as joined to the mainland. The 550 km/h high-speed road runs in its own new bore beside it [P]"
+,,Causeways to the sea-platform Gates reached by road (North Sea about 42 km to the Suffolk coast; Konkan about 40 km; Pontus about 27 km),2075 proposal,[S],n,"Ground legs to these Gates are measured to the platform, so the causeway is inside the leg. The Adriatic Gate's terminal is on land at Pula and its 25 km spur is inside the 45 min handling. The Oahu Sea Gate has no causeway and is reached by air hop"

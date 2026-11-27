@@ -179,16 +179,16 @@ export class SpaceScene {
     // ferries and tugs for scale
     this.craft = [];
     for (let i = 0; i < 5; i++) { const c = makeFerry(env); c.scale.setScalar(1.6); G.add(c); this.craft.push({ c, a: i * 1.3, r: 1300 + i * 170, z: L / 2 + 300 + i * 90, w: .05 + i * .012 }); }
-    const lab = (lines, pos, acc, size = 150) => { const s = textSprite(lines, { size, accent: acc, w: 1080 }); s.position.copy(pos); G.add(s); return s; };
+    const lab = (lines, pos, acc, size = 150) => { const s = textSprite(lines, { size, accent: acc, w: 1080 }); s.position.copy(pos); s.material.depthTest = false; s.renderOrder = 20; G.add(s); return s; };   // labels are never cut by the hull
     this.mLabels = [
       lab(['48 light tunnels · 4 rows of 12', '4 m across, each under a 12 m collector · real sunbeams for 16 sun squares'], V3(-R - 1150, 380, -200), '#ffc760'),
-      lab(['Solar skin', '99.9% of the outside · 840 MW · it powers the sky light'], V3(-R - 1050, -420, 250), '#7fa9e0'),
+      lab(['Solar skin', '99.9% of the outside · 840 MW · it powers the sky light'], V3(-R - 1050, -170, 250), '#7fa9e0'),
       lab(['End cap and dock hub', 'solar skin over bumpers, turns with the drum · only the hub does not spin'], V3(650, 620, L / 2 + 420), '#c9c2b6'),
       lab(['Ring radiator', '76 m wide, one round each end'], V3(-120, R + 420, L / 2 + 120), '#e9edf2'),
       lab(['Shipyard', 'ships and power satellites, built with lunar metal'], V3(900, -160, L / 2 + 360), '#9fe0ff'),
-      lab(['Sunlight', 'the axis is parallel to the Earth’s · the Sun stays near the drum’s waist all year'], V3(-3300, 760, 0), '#fff3cf'),
+      lab(['Sunlight', 'axis parallel to the Earth’s · the Sun stays near the waist'], V3(1500, -R - 150, L / 2 + 150), '#fff3cf', 230),
     ];
-    this.nameAt = V3(0, -R - 620, 0); this.labFn = lab; this.nameLabel = lab(['DAEDALUS · equatorial ring, 500 km', 'cylinder 1.66 km × 1.66 km · 1 rpm · 0.93 g · 10,000 people · 28 Mt'], this.nameAt, '#ffc93c'); this.mLabels.push(this.nameLabel);
+    this.nameAt = V3(0, -R - 620, 0); this.labFn = lab; this.nameLabel = lab(['DAEDALUS · equatorial ring, 500 km', 'cylinder 1.66 km × 1.66 km · 1 rpm · 0.93 g · 10,000 people · 28 Mt', 'station design: Robert Kovacs (original)'], this.nameAt, '#ffc93c'); this.mLabels.push(this.nameLabel);
 
   }
   // INSIDE THE STATION (v7): you stand on the curved land; it rises on both sides and closes overhead 1.66 km away.
@@ -328,8 +328,8 @@ export class SpaceScene {
     const ave = mesh(new THREE.PlaneGeometry(10, 520), new THREE.MeshBasicMaterial({ map: paveTex }), 0, .12, -300, town); ave.rotation.x = -Math.PI / 2;
     const pond = mesh(new THREE.CircleGeometry(26, 40), lit(0x5fa9d2), 46, .1, -120, town); pond.rotation.x = -Math.PI / 2; const shore = mesh(new THREE.RingGeometry(26, 28.5, 40), lit(0xd9cfa4), 46, .11, -120, town); shore.rotation.x = -Math.PI / 2;
     const bl = new THREE.InstancedMesh(crown, vcol, 120), bt = new THREE.InstancedMesh(new THREE.CylinderGeometry(.18, .26, 1, 6), lit(0x6a4f3c), 120), lamp = new THREE.InstancedMesh(new THREE.CylinderGeometry(.09, .09, 1, 6), lit(0x3a4046), 40), lampH = new THREE.InstancedMesh(new THREE.SphereGeometry(.35, 8, 6), lit(0xfff3c9), 40);
-    for (let i = 0; i < 120; i++) { const sd = i % 2 ? 1 : -1, z = -44 - (i >> 1) * 8, s = 1.9 + (i * 7 % 5) * .12; m4.compose(V3(sd * 8, 4.2, z), q.identity(), V3(s, s * .95, s)); bl.setMatrixAt(i, m4); bl.setColorAt(i, col.setHSL(.94 + (i % 3) * .015, .7, .8 + (i % 4) * .025)); m4.compose(V3(sd * 8, 1.5, z), q, V3(1, 3, 1)); bt.setMatrixAt(i, m4); }
-    for (let i = 0; i < 40; i++) { const sd = i % 2 ? 1 : -1, z = -40 - (i >> 1) * 24; m4.compose(V3(sd * 5.6, 2.2, z), q, V3(1, 4.4, 1)); lamp.setMatrixAt(i, m4); m4.makeTranslation(sd * 5.6, 4.5, z); lampH.setMatrixAt(i, m4); }
+    for (let i = 0; i < 120; i++) { const sd = i % 2 ? 1 : -1, z = -44 - (i >> 1) * 8, s = 1.65 + (i * 7 % 5) * .1; m4.compose(V3(sd * 9.6, 4.3, z), q.identity(), V3(s, s * .95, s)); bl.setMatrixAt(i, m4); bl.setColorAt(i, col.setHSL(.94 + (i % 3) * .015, .7, .8 + (i % 4) * .025)); m4.compose(V3(sd * 9.6, 1.5, z), q, V3(1, 3, 1)); /* blossom trees on the lawns, clear of the lamps and the walkway */ bt.setMatrixAt(i, m4); }
+    for (let i = 0; i < 40; i++) { const sd = i % 2 ? 1 : -1, z = -40 - (i >> 1) * 24; m4.compose(V3(sd * 5.4, 2.1, z), q, V3(1, 4.2, 1)); lamp.setMatrixAt(i, m4); m4.makeTranslation(sd * 5.4, 4.3, z); lampH.setMatrixAt(i, m4); }
     town.add(bl, bt, lamp, lampH);
     const pc = [0x2f4b6e, 0x8c3b3b, 0x3b6e4f, 0x6b5b8c, 0xc08a3e, 0x4a4f55, 0xd9d2c4]; this.walkers = [];
     for (let i = 0; i < 26; i++) { const g = new THREE.Group(); { const bm = lit(pc[i % pc.length]); bm.vertexColors = true; bm.color.multiplyScalar(1.5); const hm = lit(0xe6c3a0); hm.vertexColors = true; const b = mesh(asset('person1'), bm, 0, .85, 0, g), hd = mesh(asset('head'), hm, 0, 1.68, 0, g); if (i % 2 === 0) b.rotation.y = hd.rotation.y = Math.PI; } g.position.set((i % 5 - 2) * 1.5 + (i % 2 ? .4 : -.3), .1, -34 - i * 9.5); town.add(g); this.walkers.push({ g, v: (i % 2 ? 1 : -1) * (1.1 + (i % 3) * .2) }); }
@@ -379,13 +379,13 @@ export class SpaceScene {
     this.sunSpr.position.copy(sd).multiplyScalar(1.2e6); this.sunSpr.scale.setScalar(1.5e5); this.sunSpr.visible = !inside;
     if (info.stationName && info.stationName !== this.shownName) {      // all six stations are the same design; only the name changes
       this.shownName = info.stationName; const i = this.mLabels.indexOf(this.nameLabel); this.meridian.remove(this.nameLabel); this.nameLabel.material.map.dispose();
-      this.nameLabel = this.labFn([`${info.stationName.toUpperCase()} · equatorial ring, 500 km`, 'cylinder 1.66 km × 1.66 km · 1 rpm · 0.93 g · 10,000 people · 28 Mt'], this.nameAt, '#ffc93c'); this.mLabels[i] = this.nameLabel;
+      this.nameLabel = this.labFn([`${info.stationName.toUpperCase()} · equatorial ring, 500 km`, 'cylinder 1.66 km × 1.66 km · 1 rpm · 0.93 g · 10,000 people · 28 Mt', 'station design: Robert Kovacs (original)'], this.nameAt, '#ffc93c'); this.mLabels[i] = this.nameLabel;
     }
   }
   setDaylight() { }
   update(dt, p) {
     this.t += dt;
-    const k = this.kind; let want, look, phase = '';
+    const k = this.kind; let want, look, phase = '', ref = null;
     this.mSpin.rotation.z += dt * 1 * 2 * Math.PI / 60 * 3;               // the drum and its end caps spin at 1 rpm (shown 3x); the dock hubs do not
     this.earth.rotation.x += dt * .004;                                    // the ground slides by below: one orbit takes 94.6 minutes
     for (const c of this.craft) { c.a += dt * c.w; c.c.position.set(Math.cos(c.a) * c.r, Math.sin(c.a * .7) * 300, c.z + Math.sin(c.a) * 200); c.c.rotation.y = -c.a; }
@@ -397,7 +397,7 @@ export class SpaceScene {
       phase = p < .55 ? 'SP-1/O climbing to the station · final approach along its axis' : p < .82 ? 'Docking at the axis port on the hub (the hub does not spin)' : 'Docked · the lift goes down the end wall to Harbour Town';
       const orbit = this.t * .09;
       if (p < .45) { const a2 = .8 + orbit * .4; want = V3(-4700 * Math.sin(a2), 2500, 4700 * Math.cos(a2) + 200); look = V3(0, -260, 60); }
-      else if (p < .85) { want = V3(330, 430, pos.z + 360); look = V3(0, -40, (dockZ + pos.z) / 2); }
+      else if (p < .85) { want = V3(330, 430, pos.z + 360); look = V3(0, -40, (dockZ + pos.z) / 2); ref = pos; }   // the close shot rides with the spaceplane
       else { want = V3(-3300, 2500, 3500); look = V3(0, -200, 100); }
       this.beams.material.opacity = .09 + .03 * Math.sin(this.t * 2);
       for (const l of this.mLabels) l.visible = p < .45 || p > .85;
@@ -410,13 +410,19 @@ export class SpaceScene {
       this.tram.position.set(-20, 0, -660 + ((this.t * 16) % 620));
       for (const w of this.walkers) { w.g.position.z += w.v * dt; if (w.g.position.z < -300) w.g.position.z = -34; if (w.g.position.z > -34) w.g.position.z = -300; w.g.position.y = .1 + Math.abs(Math.sin(this.t * 6 + w.g.position.z)) * .04; }
       for (const c of this.clouds) { c.a += dt * c.w; c.sp.position.x = Math.cos(c.a) * c.d; c.sp.position.y = Math.sin(c.a) * c.d; }
-      want = V3(9 - 6 * d, lerp(-260, -R + 3.4, d) + rise * 170, L / 2 - 44 - 60 * walk - 170 * rise);
+      want = V3(9 - 8.4 * d, lerp(-260, -R + 3.4, d) + rise * 170, L / 2 - 44 - 60 * walk - 170 * rise);
       look = V3(0, lerp(-120, -R + 250, d) + rise * 260, -L / 2);
       for (const l of this.inLabels) l.visible = p > .7;
     }
-    if (!this.camInit) { this.camera.position.copy(want); this.camInit = true; this.lookS = look.clone(); }
-    this.camera.position.lerp(want, 1 - Math.exp(-dt * 1.6));
-    this.lookS.lerp(look, 1 - Math.exp(-dt * 2.2)); this.camera.lookAt(this.lookS);
+    // smoothing in the frame of what the shot follows (the spaceplane in the close docking shot, else the station), so a
+    // moving subject never shudders on screen; when the frame changes, the camera does not move
+    const R = ref || V3(), wOff = want.clone().sub(R), lOff = look.clone().sub(R);
+    const rk = ref ? 'craft' : 'world';
+    if (!this.camInit) { this.camOff = wOff.clone(); this.lookOff = lOff.clone(); this.camRef = R.clone(); this.refKind = rk; this.camInit = true; }
+    if (this.refKind !== rk) { const d = this.camRef.clone().sub(R); this.camOff.add(d); this.lookOff.add(d); this.refKind = rk; }
+    this.camRef.copy(R);
+    this.camOff.lerp(wOff, 1 - Math.exp(-dt * 1.6)); this.lookOff.lerp(lOff, 1 - Math.exp(-dt * 2.2));
+    this.camera.position.copy(R).add(this.camOff); this.lookS = R.clone().add(this.lookOff); this.camera.lookAt(this.lookS);
     this.st = { phase };
   }
   telemetry() { return { phase: this.st?.phase || '', clock: this.clock || '', night: this.dayK < .35 }; }

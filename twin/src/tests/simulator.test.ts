@@ -24,7 +24,8 @@ const visited = (r: SimResult, m: string) => r.records.some((x) => x.mode === m)
 const maxKmh = (r: SimResult) => Math.max(...r.records.map((x) => x.speedMps)) * 3.6;
 const evtTime = (r: SimResult, to: string) => r.events.find((e) => e.to === to)?.timeS ?? NaN;
 
-const intercity = runSimulation(cfg('intercity'));
+const intercity = runSimulation(cfg('intercity')); // baseline: solo at the 2 s headway (bible 14, 26 Nov 2026)
+const intercityPlatoon = runSimulation(cfg('intercity', { train: 12 })); // LATER UPGRADE only: 12-pod close-gap platoon at 6 m [S]
 
 describe('nominal journeys', () => {
   it('urban road-only route completes on battery', () => {
@@ -43,50 +44,64 @@ describe('nominal journeys', () => {
     const order = ['ROAD_READY', 'ROAD_DRIVE', 'PORT_APPROACH', 'GUIDEWAY_ENTRY', 'MAGLEV_ACCEL', 'MERGE', 'MAGLEV_CRUISE', 'EXIT', 'MAGLEV_BRAKE', 'GUIDEWAY_EXIT', 'ROAD_READY', 'ROAD_DRIVE', 'PARKED'];
     expect(modesOf(intercity)).toEqual(order);
     expect(intercity.totalDistanceM).toBeCloseTo(520000, -1);
-    expect(maxKmh(intercity)).toBeCloseTo(550, 0);
+    expect(maxKmh(intercity)).toBeCloseTo(600, 0); // J105: 600 km/h
   });
 
-  it('intercity guideway leg still takes about 57 minutes; a 12-pod virtual platoon costs about 0.8 MWh per pod at the wayside', () => {
+  it('intercity guideway leg takes about 52 minutes at 600 km/h and the 2 s baseline headway; solo it costs about 1.24 MWh per pod at the wayside', () => {
     const min = (evtTime(intercity, 'GUIDEWAY_EXIT') - evtTime(intercity, 'MAGLEV_ACCEL')) / 60;
-    expect(min).toBeGreaterThan(55.5);
-    expect(min).toBeLessThan(58);
-    // 500 km x about 1.6 kWh per pod-km (uncoupled sleds 6 m apart), against about 0.35 MWh in the superseded coupled train
+    expect(min).toBeGreaterThan(51.5);
+    expect(min).toBeLessThan(53.5);
+    expect(intercity.platoonSize).toBe(1);
+    expect(intercity.headwayM).toBeCloseTo(333.3, 0);
+    expect(intercity.records.filter((x) => x.mode === 'MAGLEV_CRUISE').every((x) => x.platoonSize === 1 && x.laneOffset === 1)).toBe(true);
+    expect(intercity.events.some((e) => /Baseline: solo at the 2 s headway \(333 m to the pod ahead, block braking\)/.test(e.message))).toBe(true);
+    // 500 km x about 2.5 kWh per pod-km (solo drag at 600 km/h, no drafting at about 333 m)
     const net = intercity.energy.waysideGridKWh - intercity.energy.waysideRecoveredKWh;
-    expect(net).toBeGreaterThan(760);
-    expect(net).toBeLessThan(840);
+    expect(net).toBeGreaterThan(1190);
+    expect(net).toBeLessThan(1290);
+    // the guideway time does not depend on the spacing: the later-upgrade platoon takes the same time
+    const minP = (evtTime(intercityPlatoon, 'GUIDEWAY_EXIT') - evtTime(intercityPlatoon, 'MAGLEV_ACCEL')) / 60;
+    expect(Math.abs(minP - min)).toBeLessThan(0.05);
   });
 
-  it('full-speed lane cruise in a 12-pod virtual platoon draws the analytic platoon energy (about 1.66 kWh per pod-km)', () => {
+  it('later upgrade only (if trials prove it): a 12-pod close-gap platoon costs about 0.97 MWh per pod at the wayside', () => {
+    // 500 km x about 1.97 kWh per pod-km (uncoupled pods 6 m apart), against about 0.35 MWh in the superseded coupled train
+    const net = intercityPlatoon.energy.waysideGridKWh - intercityPlatoon.energy.waysideRecoveredKWh;
+    expect(net).toBeGreaterThan(930);
+    expect(net).toBeLessThan(1010);
+  });
+
+  it('later upgrade only: full-speed lane cruise in a 12-pod close-gap platoon draws the analytic platoon energy (about 1.97 kWh per pod-km at 600 km/h)', () => {
     const perKmOf = (r: SimResult) => {
       const c = r.records.filter((x) => x.mode === 'MAGLEV_CRUISE');
       return (c[c.length - 10].waysideGridKWh - c[10].waysideGridKWh) / ((c[c.length - 10].positionM - c[10].positionM) / 1000);
     };
     const p = paramsForModel(DEFAULT_PARAMS, 'five');
-    const v = kmhToMps(550);
-    const perKm = perKmOf(intercity);
+    const v = kmhToMps(600);
+    const perKm = perKmOf(intercityPlatoon);
     expect(Math.abs(perKm - waysideEnergyPerPodKm(p, v, 12)) / perKm).toBeLessThan(0.01);
-    expect(perKm).toBeGreaterThan(1.5);
-    expect(perKm).toBeLessThan(1.7);
-    expect(intercity.records.filter((x) => x.mode === 'MAGLEV_CRUISE').every((x) => x.platoonSize === 12 && x.laneOffset === 1 && x.platoonGapM === 6)).toBe(true);
+    expect(perKm).toBeGreaterThan(1.9);
+    expect(perKm).toBeLessThan(2.05);
+    expect(intercityPlatoon.records.filter((x) => x.mode === 'MAGLEV_CRUISE').every((x) => x.platoonSize === 12 && x.laneOffset === 1 && x.platoonGapM === 6)).toBe(true);
     // with only aerodynamic and Halbach magnetic drag, it matches the closed form exactly
     const q = { guidewayLossN: 0, levitationKWPerT: 0 };
-    const dragOnly = runSimulation(cfg('intercity', { params: q }));
+    const dragOnly = runSimulation(cfg('intercity', { train: 12, params: q }));
     expect(perKmOf(dragOnly)).toBeCloseTo(waysideEnergyPerPodKm({ ...p, ...q }, v, 12), 2);
   });
 
-  it('a solo pod is no longer capped (J35): it runs 550 km/h and pays the solo drag of about 2.1 kWh per pod-km', () => {
-    const r = runSimulation(cfg('mixed', { train: 1, params: { maglevCruiseKmh: 550 } }));
+  it('a solo pod is no longer capped (J35): it runs 600 km/h (J105) and pays the solo drag of about 2.54 kWh per pod-km', () => {
+    const r = runSimulation(cfg('mixed', { train: 1 }));
     expect(r.outcome).toBe('Arrived');
-    expect(maxKmh(r)).toBeGreaterThan(549.9);
+    expect(maxKmh(r)).toBeGreaterThan(599.9);
     expect(r.events.some((e) => /Solo pod limited/.test(e.message))).toBe(false);
     expect(visited(r, 'MERGE')).toBe(true);
     expect(r.records.every((x) => x.platoonSize === 1)).toBe(true);
     const c = r.records.filter((x) => x.mode === 'MAGLEV_CRUISE');
     const perKm = (c[c.length - 5].waysideGridKWh - c[5].waysideGridKWh) / ((c[c.length - 5].positionM - c[5].positionM) / 1000);
-    expect(perKm).toBeGreaterThan(2.05);
-    expect(perKm).toBeLessThan(2.2);
+    expect(perKm).toBeGreaterThan(2.45);
+    expect(perKm).toBeLessThan(2.6);
     // the optional limit still works when set
-    const capped = runSimulation(cfg('mixed', { train: 1, params: { maglevCruiseKmh: 550, soloMaxKmh: 400 } }));
+    const capped = runSimulation(cfg('mixed', { train: 1, params: { soloMaxKmh: 400 } }));
     expect(maxKmh(capped)).toBeLessThanOrEqual(400.01);
   });
 
@@ -98,14 +113,14 @@ describe('nominal journeys', () => {
     expect(c - m).toBeCloseTo(DEFAULT_PARAMS.laneChangeTimeS, 1);
     expect(b - x).toBeCloseTo(DEFAULT_PARAMS.laneChangeTimeS, 1);
     const across = intercity.records.filter((r) => r.mode === 'MERGE' || r.mode === 'EXIT');
-    expect(across.every((r) => Math.abs(r.speedMps * 3.6 - 550) < 0.1)).toBe(true);
+    expect(across.every((r) => Math.abs(r.speedMps * 3.6 - 600) < 0.1)).toBe(true);
     // in the full-speed lane only at cruise speed; braking happens in the exit lane
-    expect(intercity.records.filter((r) => r.laneOffset > 0.01).every((r) => r.speedMps * 3.6 > 549.9)).toBe(true);
+    expect(intercity.records.filter((r) => r.laneOffset > 0.01).every((r) => r.speedMps * 3.6 > 599.9)).toBe(true);
     expect(intercity.records.filter((r) => r.mode === 'MAGLEV_BRAKE').every((r) => r.laneOffset === 0)).toBe(true);
   });
 
   it('followers that brake weaker than the worst leader force the gap open; above 50 m the pod runs solo', () => {
-    const r = runSimulation(cfg('intercity', { params: { followerBrakeG: 0.25 } }));
+    const r = runSimulation(cfg('intercity', { train: 12, params: { followerBrakeG: 0.25 } }));
     expect(r.events.some((e) => /Platoon refused/.test(e.message))).toBe(true);
     expect(r.records.every((x) => x.platoonSize === 1)).toBe(true);
     expect(r.outcome).toBe('Arrived');
@@ -192,7 +207,7 @@ describe('refusals and faults', () => {
   });
 
   it('loss of lift at cruise: the pod settles on its skid glide pads, 0.3 g braking, wheels stay up', () => {
-    const r = runSimulation(cfg('intercity', { faults: { lossOfLift: { enabled: true } } }));
+    const r = runSimulation(cfg('intercity', { train: 12, faults: { lossOfLift: { enabled: true } } })); // with the later-upgrade platoon, to test the equal-braking message
     expect(modesOf(r).slice(-3)).toEqual(['ABORT', 'SAFE_STOP', 'MAINTENANCE']);
     expect(r.invariantViolations).toEqual([]);
     const abortIdx = r.records.findIndex((x) => x.mode === 'ABORT');
@@ -200,11 +215,11 @@ describe('refusals and faults', () => {
     expect(after.every((x) => x.onGuideway && x.wheelRetract === 1 && x.wheelLoad === 0)).toBe(true);
     expect(after.every((x) => x.skidPadContact)).toBe(true);
     expect(r.events.some((e) => /glide pads of its Halbach skids/.test(e.message))).toBe(true);
-    // in a platoon the followers get the same brake command (equal-braking rule)
+    // in the later-upgrade platoon the followers get the same brake command (equal-braking rule)
     expect(r.events.some((e) => /equal-braking rule/.test(e.message))).toBe(true);
     const ab = r.events.find((e) => e.to === 'ABORT')!;
     const st = r.events.find((e) => e.to === 'SAFE_STOP')!;
-    const expected = kmhToMps(550) ** 2 / (2 * 0.3 * G);
+    const expected = kmhToMps(600) ** 2 / (2 * 0.3 * G);
     expect(Math.abs(st.positionM - ab.positionM - expected) / expected).toBeLessThan(0.05);
     expect(r.outcome).toMatch(/recovery required/);
   });
@@ -303,10 +318,10 @@ describe('built-in maglev (bible §3, corrected): no sleds, Halbach lift-off, in
   it('on the highway the track drives the pod: no battery draw for the maglev legs, the track charges it by induction', () => {
     const cruise = r.records.filter((x) => x.mode === 'MAGLEV_CRUISE');
     expect(cruise.every((x) => x.onboardPowerKW <= 0.001)).toBe(true);
-    const o = runSimulation(cfg('orseg'));
-    // after the 32 km air hop (about 60 kWh) the battery is at about 75 %; it reaches the off-ramp full again
-    expect(o.energy.trackChargeKWh).toBeGreaterThan(55);
-    expect(o.energy.trackChargeKWh).toBeLessThan(70);
+    const o = runSimulation(cfg('csorvas'));
+    // after the 20 km air hop to the Békéscsaba port (about 43 kWh) the track recharges about 47 kWh; it reaches the off-ramp full again
+    expect(o.energy.trackChargeKWh).toBeGreaterThan(40);
+    expect(o.energy.trackChargeKWh).toBeLessThan(55);
     const exitRec = o.records.find((x) => x.mode === 'GUIDEWAY_EXIT')!;
     expect(exitRec.batterySOC).toBeGreaterThan(0.999);
   });

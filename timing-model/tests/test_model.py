@@ -36,8 +36,8 @@ class Formulas(unittest.TestCase):
 
     def test_pod_legs(self):
         self.assertAlmostEqual(tm.leg_air(32, P, "").minutes, tm.air_overhead_min(P) + 32 / 250 * 60)
-        self.assertAlmostEqual(tm.leg_hs(367, P, "").minutes, tm.hs_overhead_min(P) + 367 / 550 * 60)
-        self.assertAlmostEqual(tm.leg_trunk(127, P, "").minutes, 4 + 127 / 250 * 60)
+        self.assertAlmostEqual(tm.leg_hs(367, P, "").minutes, tm.hs_overhead_min(P) + 367 / 600 * 60)   # J105: 600 km/h
+        self.assertAlmostEqual(tm.leg_trunk(127, P, "").minutes, 4 + 127 / 300 * 60)                   # J105: 300 km/h
         self.assertAlmostEqual(tm.leg_road(4, P, "").minutes, 6)
 
     def test_aircraft_legs(self):
@@ -68,19 +68,25 @@ class PublishedNumbers(unittest.TestCase):
         self.assertAlmostEqual(diff, known[0], delta=1.0,
                                msg=f"{name}: difference {diff:+.1f} no longer matches the documented {known[0]:+}")
 
-    def test_orseg_singapore_spaceplane_3h14(self):
-        self.assertAlmostEqual(option("1", "sp1_adriatic").minutes, 3 * 60 + 14, delta=TOL)
+    def test_csorvas_singapore_spaceplane_3h05(self):
+        self.assertAlmostEqual(option("1", "sp1_adriatic").minutes, 3 * 60 + 5, delta=TOL)
         self.assertIs(BY_ID["1"].fastest, option("1", "sp1_adriatic"))
 
-    def test_orseg_singapore_hypersonic_5h11(self):
-        self.assertAlmostEqual(option("1", "hx5_trieste").minutes, 5 * 60 + 11, delta=TOL)
-        self.assertIs(BY_ID["1"].default, option("1", "hx5_trieste"))
+    def test_spaceport_departure_28(self):
+        """J102: spur 6 (airside lane, no ramps), board and strap in 8, doors and checks 4, taxi 7, margin 3."""
+        self.assertEqual(P["spaceport_departure_min"], 6 + 8 + 4 + 7 + 3)
+        self.assertEqual(P["spaceport_arrival_min"], 22)
 
-    def test_orseg_singapore_cautious_corridor_4h37(self):
-        self.assertAlmostEqual(option("1", "sp1_pontus").minutes, 4 * 60 + 37, delta=TOL)
+    def test_csorvas_singapore_hypersonic_default_4h45(self):
+        """J103: the energy rule picks Sofia (lowest energy); Belgrade is 22 min faster but saves less than 15%."""
+        self.assertAlmostEqual(option("1", "hx5_sofia").minutes, 4 * 60 + 45, delta=TOL)
+        self.assertIs(BY_ID["1"].default, option("1", "hx5_sofia"))
 
-    def test_london_sydney_2h52(self):
-        self.assertAlmostEqual(BY_ID["2"].fastest.minutes, 2 * 60 + 52, delta=TOL)
+    def test_csorvas_singapore_cautious_corridor_3h12(self):
+        self.assertAlmostEqual(option("1", "sp1_pontus").minutes, 3 * 60 + 12, delta=TOL)
+
+    def test_london_sydney_2h34(self):
+        self.assertAlmostEqual(BY_ID["2"].fastest.minutes, 2 * 60 + 34, delta=TOL)
 
     def test_every_2075_headline(self):
         for r in RESULTS:
@@ -107,21 +113,21 @@ class PublishedNumbers(unittest.TestCase):
         med75d = tm.median([r.default.minutes for r in RESULTS])
         self.assertAlmostEqual(med26, validation.PUBLISHED_MEDIAN_2026_MIN, delta=TOL)          # 31 h 25
         self.assertAlmostEqual(med75, validation.PUBLISHED_MEDIAN_2075_MIN, delta=TOL)          # 3 h 24
-        self.assertAlmostEqual(med75d, validation.PUBLISHED_MEDIAN_2075_DEFAULT_MIN, delta=TOL)  # 3 h 34
+        self.assertAlmostEqual(med75d, validation.PUBLISHED_MEDIAN_2075_DEFAULT_MIN, delta=TOL)  # 3 h 20
 
     def test_headline_range(self):
-        """'17-40 hours today to about 3 to 5 hours in 2075.'"""
+        """'18-40 hours today to about 2 1/4 to 5 hours in 2075' (J102: the low end is 2 h 14; J103: 2026 low end 18 h 28)."""
         for r in RESULTS:
             self.assertTrue(17 * 60 <= r.pair.total_2026_min <= 40 * 60)
-            self.assertTrue(2.5 * 60 <= r.fastest.minutes <= 5 * 60)
+            self.assertTrue(2.2 * 60 <= r.fastest.minutes <= 5 * 60)
             self.assertTrue(r.default.minutes <= 5.5 * 60)
 
     def test_energy(self):
         sp1 = option("1", "sp1_adriatic").flight_leg
         self.assertAlmostEqual(sp1.seat_kwh, 7.8 * 10021, delta=0.01 * 78000)
         self.assertEqual(sp1.seat_kwh_full, 156000)
-        self.assertAlmostEqual(option("1", "hx5_trieste").flight_leg.seat_kwh, 18000, delta=0.05 * 18000)
-        self.assertAlmostEqual(option("1", "sp1_adriatic").ground_kwh_per_pax(4), 181, delta=0.05 * 181)
+        self.assertAlmostEqual(option("1", "hx5_sofia").flight_leg.seat_kwh, 17100, delta=0.05 * 17100)
+        self.assertAlmostEqual(option("1", "sp1_adriatic").ground_kwh_per_pax(4), 483, delta=0.05 * 483)  # J105: maglev at 600 km/h, strait hop at 350  # Csorvas (J103): 671 km of high-speed road to Pula; strait air hop (J95)
 
     def test_validation_all_pass(self):
         statuses = {c["status"] for c in validation.checks(RESULTS, P)}
@@ -129,31 +135,91 @@ class PublishedNumbers(unittest.TestCase):
         self.assertEqual(validation.KNOWN_DIFFERENCES, {})
 
 
+class SeaRouting(unittest.TestCase):
+    """HX-5 at Mach 5 only over oceans and poles (bible; job J100): data/hx5_sea_routes.csv."""
+
+    def test_switch_is_on_and_table_covers_every_listed_hx5(self):
+        self.assertTrue(P["hx5_sea_routing"])
+        hubs = tm.load_hubs()
+        for r in tm.load_routes():
+            if r.vehicle == "HX5":
+                with self.subTest(route=r.option):
+                    self.assertIsNotNone(tm.hx5_sea_route(hubs[r.from_hub], hubs[r.to_hub], P))
+
+    def test_every_hx5_leg_uses_the_table(self):
+        for r in RESULTS:
+            for c in r.chains:
+                if c.vehicle == "HX5":
+                    with self.subTest(option=f"{r.pair.id}/{c.option}"):
+                        self.assertIsNotNone(c.flight_leg.path)
+                        self.assertNotIn("HX-5 route not in the sea-route table", c.flags)
+
+    def test_trieste_singapore_goes_by_suez(self):
+        km, sub, wps = tm.hx5_sea_route(tm.load_hubs()["hx_trieste"], tm.load_hubs()["hx_singapore"], P)
+        self.assertAlmostEqual(km, 11820, delta=20)
+        self.assertLess(sub, 300)                                   # Suez and coasts only
+        self.assertTrue(any(29 < la < 31.5 and 32 < lo < 33 for la, lo in wps))   # the canal
+
+    def test_both_directions_are_the_same_path(self):
+        hubs = tm.load_hubs()
+        f = tm.hx5_sea_route(hubs["hx_ushuaia"], hubs["hx_anchorage"], P)
+        b = tm.hx5_sea_route(hubs["hx_anchorage"], hubs["hx_ushuaia"], P)
+        self.assertEqual(f[:2], b[:2])
+        self.assertEqual(f[2], list(reversed(b[2])))
+
+    def test_switch_off_restores_the_ocean_factor(self):
+        P2 = dict(P, hx5_sea_routing=False)
+        r = tm.run_model(P2, pairs=[BY_ID["5"].pair])[0]
+        hx = next(c for c in r.chains if c.vehicle == "HX5").flight_leg
+        self.assertAlmostEqual(hx.km, 1.03 * tm.gc_km(64.0, -22.6, -37.0, 174.8), delta=60)
+        self.assertIsNone(hx.path)
+
+    def test_moved_hub_gets_no_stale_route(self):
+        hubs = tm.load_hubs()
+        a = hubs["hx_trieste"]
+        moved = tm.Hub(**{**a.__dict__, "lat": a.lat + 1.0})
+        self.assertIsNone(tm.hx5_sea_route(moved, hubs["hx_singapore"], P))
+
+
 class OwnMaglev(unittest.TestCase):
     """High-speed road on the pod's own maglev: Halbach skids, no sleds (bible 3, job J36)."""
 
     def test_overhead_from_lane_steps(self):
-        v, v0, a = 550 / 3.6, 50 / 3.6, 0.12 * 9.80665
+        v, v0, a = 600 / 3.6, 50 / 3.6, 0.12 * 9.80665             # J105: 600 km/h (0.894 min at 550)
         change = (v - v0) ** 2 / (2 * a * v) / 60                 # minutes lost per speed change
-        self.assertAlmostEqual(change, 0.894, places=3)
+        self.assertAlmostEqual(change, 0.992, places=3)
         self.assertAlmostEqual(tm.hs_overhead_min(P), 1.0 + 0.5 + 1.0 + 2 * change, places=6)
         self.assertEqual(len(tm.hs_overhead_steps(P)), 5)
 
     def test_energy_formula(self):
-        v = 550 / 3.6
+        v = P["hs_speed_kmh"] / 3.6
         aero = 0.5 * 1.225 * 0.45 * v ** 2
         magnetic = 1700 * 9.80665 / 200
         self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P, "solo"), (aero + magnetic + 20) / 0.85 / 3600, places=6)
 
     def test_matches_the_digital_twin(self):
-        """Twin J35: solo 2.14, 12-pod platoon at 6 m 1.66, at 3 m 1.32 kWh per pod-km."""
-        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P, "solo"), 2.14, delta=0.01)
-        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P, "platoon"), 1.66, delta=0.01)
-        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P, "platoon", gap_m=3), 1.32, delta=0.01)
+        """Twin J35 at 550 km/h: solo 2.14 (baseline); later-upgrade 12-pod platoon at 6 m 1.66, at 3 m 1.32 kWh per pod-km.
+        J105: at 600 km/h the same physics gives 2.54 and 1.97 (the twin moves to 600 too)."""
+        at550 = dict(P, hs_speed_kmh=550)
+        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(at550, "solo"), 2.14, delta=0.01)
+        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(at550, "platoon"), 1.66, delta=0.01)
+        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(at550, "platoon", gap_m=3), 1.32, delta=0.01)
+        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P, "solo"), 2.54, delta=0.01)
+        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P, "platoon"), 1.97, delta=0.01)
         self.assertAlmostEqual(1 - tm.hs_trailing_drag_ratio(P), 0.246, delta=0.001)
 
+    def test_baseline_is_two_second_headway_solo(self):
+        """Bible 14 (26 Nov 2026): 2 s headway, 1,800 pods/h per lane; the chains use the solo energy.
+        J105: at 600 km/h the spacing is about 333 m (306 at 550) and the solo energy 2.54 kWh per pod-km.
+        Close-gap platooning is a later upgrade only."""
+        self.assertEqual(P["hs_energy_case"], "solo")
+        self.assertAlmostEqual(tm.hs_headway_spacing_m(P), 333.3, delta=0.1)
+        self.assertAlmostEqual(tm.hs_lane_capacity_per_h(P), 1800)
+        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P), 2.54, delta=0.01)
+        self.assertAlmostEqual(tm.hs_kwh_per_pod_km(P) * 600, 1520, delta=10)   # about 1,520 kW
+
     def test_zero_gap_reproduces_the_old_coupled_train(self):
-        old = dict(P, hs_other_losses_n=0, hs_magnetic_lift_to_drag=1e12)
+        old = dict(P, hs_speed_kmh=550, hs_other_losses_n=0, hs_magnetic_lift_to_drag=1e12)   # the old train ran at 550
         self.assertAlmostEqual(tm.hs_kwh_per_pod_km(old, "platoon", gap_m=0), 0.69, delta=0.005)
 
     def test_no_sled_parameters_left(self):
@@ -171,23 +237,95 @@ class RoofRotors(unittest.TestCase):
         self.assertLess(tm.air_overhead_min(P), 4)      # faster than the earlier 4 min rule
 
     def test_hop_energy_matches_the_twin(self):
-        # twin: 56.9 kWh planned, 60.1 kWh simulated for 30 km; 33.1 for 10 km; 154.8 for 100 km
+        # twin: 56.9 kWh planned, 60.1 kWh simulated for 30 km; 33.1 for 10 km; 154.8 for 100 km at 250 km/h
         self.assertAlmostEqual(tm.leg_air(30, P, "").pod_kwh, 60.1, delta=0.2)
         self.assertAlmostEqual(tm.leg_air(10, P, "").pod_kwh, 33.1, delta=0.2)
-        self.assertAlmostEqual(tm.leg_air(100, P, "").pod_kwh, 154.8, delta=0.3)
+        self.assertAlmostEqual(tm.leg_air(100, dict(P, air_fast_min_km=None), "").pod_kwh, 154.8, delta=0.3)
+        # J105: 100 km is in the 350 km/h band, energy per km x 1.24
+        self.assertAlmostEqual(tm.leg_air(100, P, "").pod_kwh, 16.324 + 3.24 + 100 * 1.35267 * 1.24, delta=0.3)
         planned = P["air_hover_kwh"] + 30 * P["air_cruise_kwh_per_km"]
         self.assertAlmostEqual(planned, 56.9, delta=0.1)
 
     def test_range_follows_from_the_battery(self):
         usable = 0.8 * 240 - P["air_hover_kwh"]
-        self.assertAlmostEqual(P["air_max_km"], usable / P["air_cruise_kwh_per_km"], delta=1)
+        # J105c: both limits are derived exactly from the battery rule, not typed in
+        self.assertAlmostEqual(P["air_max_km"], usable / P["air_cruise_kwh_per_km"], places=9)
+        self.assertAlmostEqual(P["air_max_km"], 129.87, delta=0.01)   # J105d: the twin's exact figures
+        # J105: the 350 km/h band ends where the battery runs out at 1.24 x the energy per km
+        self.assertAlmostEqual(P["air_fast_max_km"], usable / (P["air_cruise_kwh_per_km"] * P["air_fast_energy_factor"]), places=9)
+        self.assertAlmostEqual(P["air_fast_max_km"], 104.74, delta=0.01)
+
+    def test_two_speed_band_edges(self):
+        """J105/J105c: 250 km/h below 60 km, 350 km/h from 60 km to the fast-band battery limit (104.7 km),
+        250 km/h from there to the air range (129.9 km), no hop beyond it."""
+        for km, v in ((59, 250), (60, 350), (104, 350), (105, 250), (129, 250)):
+            self.assertEqual(tm.air_speed_kmh(km, P), v, km)
+            leg = tm.leg_air(km, P, "Pod air hop at {v} km/h")
+            self.assertAlmostEqual(leg.minutes, tm.air_overhead_min(P, v) + km / v * 60)
+            self.assertIn(f"{v} km/h", leg.label)
+            factor = 1.24 if v == 350 else 1.0
+            self.assertAlmostEqual(leg.pod_kwh, P["air_hover_kwh"] + P["air_climb_transition_kwh"]
+                                   + km * P["air_cruise_kwh_per_km"] * factor)
+        self.assertLess(tm.leg_air(60, P, "").minutes, tm.leg_air(59, P, "").minutes)   # the faster band pays off at once
+        island = tm.Hub("x", "Island Gate", "gate", 0.0, 0.0, 0.0, 0.0, landmass="nowhere")
+        at129, at130 = tm.Place("A", 0.0, 129 / 111.195), tm.Place("B", 0.0, 130 / 111.195)
+        self.assertIsNotNone(tm.access_legs(at129, island, P, []))
+        self.assertIsNone(tm.access_legs(at130, island, P, []))                         # beyond air_max_km: no hop
 
 
 class Rules(unittest.TestCase):
     """The chain-building and choosing rules of section 4.3, on made-up places."""
 
+    def test_no_land_link_is_flown(self):
+        """J95: Bintan (Riau Gate) has no bridge or tunnel to Singapore, so the pod flies the strait."""
+        legs = option("1", "sp1_adriatic").legs
+        self.assertEqual(legs[-1].mode, "A")
+        self.assertIn("over the strait", legs[-1].label)
+        self.assertLess(legs[-1].km, P["air_max_km"])
+        self.assertFalse(tm.land_linked("bintan", ""))
+        self.assertTrue(tm.land_linked("hainan", ""))          # Qiongzhou Strait bridge [P]
+        self.assertTrue(tm.land_linked("", ""))
+        island = tm.Hub("x", "Island Gate", "gate", 0.0, 0.5, 0.0, 0.5, landmass="nowhere")
+        far = tm.Place("Coast city", 0.0, 2.0)                   # about 167 km: beyond air range
+        self.assertIsNone(tm.access_legs(far, island, P, []))
+        near = tm.Place("Coast city", 0.0, 1.0)                  # about 56 km: flown
+        self.assertEqual([l.mode for l in tm.access_legs(near, island, P, [])], ["A"])
+
+    def test_sea_platform_is_flown_within_air_range(self):
+        """J96: from a sea-platform Gate, a leg within 130 km is flown platform to door, and the
+        arrival is the 15 min platform arrival; longer legs keep the causeway road."""
+        legs = BY_ID["12"].fastest.legs                      # Los Angeles -> Mumbai via Konkan Sea Gate
+        self.assertEqual(legs[-1].mode, "A")
+        self.assertIn("from the sea platform", legs[-1].label)
+        self.assertEqual(legs[-2].minutes, P["platform_arrival_min"])
+        london = BY_ID["2"].fastest.legs                     # London -> North Sea Gate is 173 km: road
+        self.assertIn("H", [l.mode for l in london[:4]])
+
+    def test_real_road_distances(self):
+        """J97: a ground leg between two points of data/road_km.csv uses the real road distance."""
+        found, km = tm.road_km_between(-1.2921, 36.8219, -3.0, 40.2)          # Nairobi -> Malindi Gate
+        self.assertTrue(found)
+        self.assertAlmostEqual(km, 496.3, places=1)
+        found, km = tm.road_km_between(-6.2088, 106.8456, 1.2897, 103.8501)   # Jakarta -> Singapore: water
+        self.assertTrue(found)
+        self.assertIsNone(km)
+        self.assertEqual(tm.road_km_between(0.0, 0.0, 1.0, 1.0), (False, None))
+        legs = BY_ID["9"].fastest.legs                                         # Nairobi -> Vancouver
+        self.assertAlmostEqual(next(l.km for l in legs if l.mode == "H"), 496.3, places=1)
+        table = tm.load_road_km()
+        self.assertGreaterEqual(len(table), 308)
+
+    def test_gates_are_on_land(self):
+        """J95: the five Gates that sat offshore now stand on land (checked against Natural Earth 1:10m)."""
+        hubs = tm.load_hubs()
+        expect = {"wenchang": (19.62, 110.94), "riau": (1.00, 104.60), "java_south": (-7.646, 107.69),
+                  "biscay": (44.40, -1.20), "cascadia": (47.05, -124.10)}
+        for k, (la, lo) in expect.items():
+            self.assertAlmostEqual(hubs[k].lat, la, places=3)
+            self.assertAlmostEqual(hubs[k].lon, lo, places=3)
+
     def test_energy_rule_defaults_to_hypersonic_below_12000_km(self):
-        self.assertEqual(BY_ID["1"].default.vehicle, "HX5")     # 9,707 km: SP-1 only when urgent
+        self.assertEqual(BY_ID["1"].default.vehicle, "HX5")     # 9,370 km: SP-1 only when urgent
         self.assertEqual(BY_ID["6"].default.vehicle, "SP1")     # 18,562 km: SP-1 saves >15%
         self.assertEqual(BY_ID["12"].default.option, "sp1_corridor")   # lower energy than the long way
 
@@ -207,12 +345,12 @@ class Rules(unittest.TestCase):
 
     def test_air_hop_only_if_it_saves_5_minutes(self):
         village = tm.Place("Village", 3.0, 36.7, guideway=False, rural=True)
-        clinic = tm.Place("Clinic", 2.6, 37.6, guideway=False)              # about 110 km
+        clinic = tm.Place("Clinic", 3.0, 37.47, guideway=False)            # about 85 km (J105: the 350 km/h band)
         chains = tm.build_ground_chains(village, clinic, P, [])
         ground = next(c for c in chains if c.option == "pod_ground")      # a grid trunk exists
         air = next(c for c in chains if c.option == "pod_air")            # and the hop saves >= 5 min
         self.assertGreaterEqual(ground.minutes - air.minutes, P["air_min_saving_min"])
-        no_trunk = dict(P, trunk_max_km=100)
+        no_trunk = dict(P, trunk_max_km=60)
         chains = tm.build_ground_chains(village, clinic, no_trunk, [])
         self.assertEqual([c.option for c in chains], ["pod_air"])      # no trunk, no road beyond 50 km
         hospital = tm.Place("Hospital", 2.33, 37.99, guideway=False)        # about 160 km
