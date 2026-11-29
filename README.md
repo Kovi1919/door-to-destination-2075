@@ -16,9 +16,9 @@ In 2075 one booking chains three kinds of travel:
 - a **hypersonic airliner or spaceplane** for the long leg;
 - a **pod** waiting at the other end.
 
-All of it is coordinated by **the Hive**: one shared, real-time model that every vehicle and controller reads and writes, with humans in charge. Every part is tracked by a trusted **digital thread** from factory to recycling. Today the far side of the planet takes 18–40 hours door to door. In 2075 it takes **about 2¼ to 5 hours**:
+All of it is coordinated by **the Hive**: one shared, real-time model that every vehicle and controller reads and writes, with humans in charge. Every part is tracked by a trusted **digital thread** from factory to recycling. Today the far side of the planet takes 18–40 hours door to door. In 2075 it takes **about 2 to 5 hours**:
 
-- **The median** of 12 very distant city pairs falls from 31 h 25 to **3 h 07**.
+- **The median** of 12 very distant city pairs falls from 31 h 25 to **2 h 34**.
 - **Csorvás, a small town in Hungary → Singapore** falls from 18 h 28 to **3 h 05** by spaceplane, or 4 h 45 by hypersonic airliner from Sofia (Mach 5 only over oceans and the poles).
 
 These figures come from the timing model in this repository.

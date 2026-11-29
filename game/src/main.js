@@ -7,7 +7,7 @@ import ROADROUTES from '../data/road_routes.json';
 import AIRPORTS from '../data/airports_2075.json';
 import { V3, clamp, lerp, smooth, seg, easeInOut, ll2v, v2ll, fmtHM, fmtClock, fmtInt, fmtKwh, gcKm, studioEnv, DEG } from './util.js';
 import { MODE } from './modes.js';
-import { Globe, altitudeProfile, kmToU, slerp, sp1oCruiseShare, SP1O_CRUISE_KMH, hx5Sub, HX5_SUB_ALT } from './globe.js';
+import { Globe, altitudeProfile, kmToU, slerp, sp1oCruiseShare, SP1O_CRUISE_KMH, hx5Sub, HX5_SUB_ALT, sp1Boost } from './globe.js';
 import { StreetScene } from './street.js';
 import { AirScene, LAYERS } from './air.js';
 import { CorridorScene } from './corridor.js';
@@ -137,13 +137,15 @@ function buildJourney(o, d, choice = 'fastest') {
       }
       case 'A': b.scene = 'air'; b.info.flip = legs.slice(0, i).some((x) => ['SP1', 'HX5', 'QSA'].includes(x.mode)); break;
       case 'DEP': case 'ARR': {
-        const gate = /Spaceport|Platform/.test(l.label), dep = l.mode === 'DEP';
+        const apron = /^Spaceplane /.test(l.label), gate = apron || /Spaceport|Platform/.test(l.label), dep = l.mode === 'DEP';   // J117: the SP-1 also flies from airports
         const fly = dep ? next : prev; const hub = HUBS[(dep ? J.chain?.from_hub : J.chain?.to_hub)] || null;
         const gateName = (l.label.match(/at (.*?):/) || [])[1] || '';
         const gateHub = DATA.hubs.find((h) => h.shown === gateName || h.name === gateName);
         b.scene = 'hub'; b.info = { hubKind: gate ? 'gate' : 'airport', dir: dep ? 'dep' : 'arr', vehicle: fly ? fly.mode : 'HX5', hubName: gateName, from: prev && prev.mode, seaPlatform: !!(gateHub && gateHub.sea_platform) };
         // Gates are runway spaceports (user, 2026-11-24): the handling minutes are the model's, the wording is the new design's
-        if (gate) l.label = dep ? `Spaceport departure at ${gateName}: spur to the stand, board from the pod, taxi, runway take-off`
+        if (apron) l.label = dep ? `Spaceplane departure at ${gateName}: airside spur to the spaceplane apron, board from the pod, taxi, runway take-off`
+          : `Spaceplane arrival at ${gateName}: runway landing, taxi in, pod and cassette meet at the apron, airside spur to the terminal`;
+        else if (gate) l.label = dep ? `Spaceport departure at ${gateName}: spur to the stand, board from the pod, taxi, runway take-off`
           : /Platform/.test(l.label) ? `Platform arrival at ${gateName}: runway landing, taxi in, into a waiting pod` : `Spaceport arrival at ${gateName}: runway landing, taxi in, pod and cassette meet at the stand, spur to the terminal`;
         break;
       }
@@ -291,8 +293,9 @@ function itinerary(J) {
     const m = MODE[l.mode] || { color: '#8aa0b6', name: l.mode }, via = (l.label.match(/ · via the (.*?)(?: · |$)/) || [])[1];
     const km = l.roadKm ? `${fmtInt(l.roadKm)} km by road${l.newKm > 20 ? ` (${fmtInt(l.newKm)} km of new guideway)` : ''}` : l.km > 0 ? `${fmtInt(l.km)} km` : '';
     const what = { DOOR: 'Doors shut, bags in the cassette', STREETS: 'City streets', R: 'City streets', A: 'Pod air hop', H: `High-speed road · ${SPD.hs_kmh} km/h`, T: `Grid trunk · ${SPD.trunk_kmh} km/h`, DEP: 'Board and taxi out', ARR: 'Taxi in, into the pod', HX5: 'HX-5 hypersonic', QSA: 'QSA supersonic', SP1: 'SP-1 spaceplane', SP1O: 'SP-1/O to the station', DOCK: 'Dock at the station' }[l.mode] || m.name;
-    const landKm = l.mode === 'HX5' && (l.label.match(/([\d,]+) km over land subsonic/) || [])[1];   // the model's figure
+    const landKm = (l.mode === 'HX5' || l.mode === 'SP1') && (l.label.match(/([\d,]+) km over land subsonic/) || [])[1];   // the model's figure
     const hx = l.mode === 'HX5' ? (l.flight && l.flight.routing === 'sea' ? 'Mach 5 over sea' : 'Mach 5') + (landKm ? ` · ${landKm} km over land, subsonic` : '')
+      : l.mode === 'SP1' && landKm ? `rockets over the sea only · ${landKm} km over land, subsonic`
       : l.mode === 'QSA' ? 'Mach 1.15 over land, no boom reaches the ground · Mach 1.7 over sea' : '';
     const air = ['HX5', 'QSA', 'SP1'].includes(l.mode) ? 'take-off to landing' : '';   // boarding and taxi are the steps either side
     h += `<div class="it" style="--c:${m.color}"><span class="tm">${hm(t)}</span><i></i><div><b>${what}</b><em>${fmtHM(l.min)}</em><span>${[km, air, hx, via ? `via the ${via}` : ''].filter(Boolean).join(' · ')}</span></div></div>`;
@@ -581,11 +584,17 @@ function ladderY(a) { const pts = [0, 150, 300, 600, 1500, 3000, 4200]; for (let
 // How far along its path the aircraft is at playback fraction p. An HX-5 that has to cross land spends longer on those
 // stretches, in the model's own ratio of speeds (Mach 5 cruise against subsonic), so the playback keeps true proportions.
 const HX5_KMH = (DATA.hx5 && DATA.hx5.cruise_kmh) || 5382, HX5_SUB_KMH = (DATA.hx5 && DATA.hx5.subsonic_kmh) || 900;
+// The SP-1's mean speed on the rocket part of its leg: the model's minutes less the subsonic ferry over land (J117).
+function sp1BoostKmh(l) {
+  const sub = (l.flight && l.flight.subsonic_km) || 0, boostMin = Math.max(5, l.min - sub / HX5_SUB_KMH * 60);
+  return Math.max(3000, (l.km - sub) / boostMin * 60);
+}
 function flightS(p, l) {
   const u = easeInOut(seg(p, .06, .94));
-  if (!l || l.mode !== 'HX5' || !l.flight || !l.flight.subsonic) return u;
+  if (!l || (l.mode !== 'HX5' && l.mode !== 'SP1') || !l.flight || !l.flight.subsonic) return u;
   if (!l._warp) {                                                    // cumulative time over the path, normalised
-    const N = 400, T = [0]; for (let i = 1; i <= N; i++) { const k = hx5Sub(l, (i - .5) / N); T.push(T[i - 1] + 1 / lerp(HX5_KMH, HX5_SUB_KMH, k)); }
+    const fast = l.mode === 'HX5' ? HX5_KMH : sp1BoostKmh(l);
+    const N = 400, T = [0]; for (let i = 1; i <= N; i++) { const k = hx5Sub(l, (i - .5) / N); T.push(T[i - 1] + 1 / lerp(fast, HX5_SUB_KMH, k)); }
     for (let i = 0; i <= N; i++) T[i] /= T[N]; l._warp = T;
   }
   const T = l._warp, N = T.length - 1; let lo = 0, hi = N;
@@ -629,11 +638,15 @@ function telemetry(b, p) {
   }
   if (b.scene === 'globe') {
     const s = flightS(p, l), alt = altitudeProfile(l)(s) * 1000, ramp = Math.min(smooth(s / .08), smooth((1 - s) / .08)), slow = hx5Sub(l, s);
-    const ph = { HX5: slow > .5 ? `Over land · subsonic at ${HX5_SUB_ALT} km, ${fmtInt(HX5_SUB_KMH)} km/h · Mach 5 only over sea and the poles` : 'Mach 5 at 26 km, over sea', QSA: 'Mach 1.7 at 17 km', SP1: 'Runway take-off · suborbital arc · profile illustrative', SP1O: sp1oCruiseShare(l) && s < sp1oCruiseShare(l) ? 'Hypersonic cruise to the equator · about Mach 8 at 32 km, turning on its wings' : sp1oCruiseShare(l) ? 'Over the equator · rocket climb to the ring of stations, 500 km' : 'Runway on the equator · straight up to the ring of stations, 500 km' }[b.mode];
+    const ph = { HX5: slow > .5 ? `Over land · subsonic at ${HX5_SUB_ALT} km, ${fmtInt(HX5_SUB_KMH)} km/h · Mach 5 only over sea and the poles` : 'Mach 5 at 26 km, over sea', QSA: 'Mach 1.7 at 17 km', SP1: slow > .5 ? `Over land · subsonic at ${HX5_SUB_ALT} km, ${fmtInt(HX5_SUB_KMH)} km/h · the rockets light over the sea` : 'Runway take-off · suborbital arc · profile illustrative', SP1O: sp1oCruiseShare(l) && s < sp1oCruiseShare(l) ? 'Hypersonic cruise to the equator · about Mach 8 at 32 km, turning on its wings' : sp1oCruiseShare(l) ? 'Over the equator · rocket climb to the ring of stations, 500 km' : 'Runway on the equator · straight up to the ring of stations, 500 km' }[b.mode];
     let speed, sub, max;
     if (b.mode === 'HX5') { speed = lerp(HX5_KMH, HX5_SUB_KMH, slow) * ramp; max = 6000; sub = `Mach ${(speed / lerp(1076, 1060, slow)).toFixed(slow > .5 ? 2 : 1)}${slow > .5 ? ' · subsonic over land' : ''}`; }
     else if (b.mode === 'QSA') { speed = 1807 * ramp; max = 2400; sub = `Mach ${(speed / 1062).toFixed(1)}`; }
-    else if (b.mode === 'SP1') { const th = Math.min(Math.PI, (l.km || 8000) / 6371), q = Math.sin(th / 2); speed = Math.sqrt(62.5 * 2 * q / (1 + q)) * 3600 * ramp; max = 28000; sub = `${(speed / 3600).toFixed(1)} km/s`; }   // lowest-energy arc for the range (illustrative)
+    else if (b.mode === 'SP1') {
+      const [ba, bb] = sp1Boost(l), th = Math.min(Math.PI, (l.km || 8000) * (bb - ba) / 6371), q = Math.sin(th / 2), arc = Math.sqrt(62.5 * 2 * q / (1 + q)) * 3600;
+      const e = clamp(60 / (l.km || 8000), .003, .03), rs = l.flight && l.flight.subsonic ? Math.min(smooth(s / e), smooth((1 - s) / e)) : ramp;   // with a ferry, cruise speed is reached soon after take-off
+      speed = lerp(arc, HX5_SUB_KMH, slow) * rs; max = 28000; sub = slow > .5 ? `Mach ${(speed / 1060).toFixed(2)} · subsonic over land` : `${(speed / 3600).toFixed(1)} km/s`;
+    }   // lowest-energy arc for the range (illustrative)
     else { const c = sp1oCruiseShare(l); if (s < c) { speed = SP1O_CRUISE_KMH * smooth(s / Math.min(.3 * c, .06)); max = 28000; sub = `Mach ${(speed / 1088).toFixed(1)} · air-breathing`; } else { speed = lerp(c ? SP1O_CRUISE_KMH : 0, 27400, smooth(Math.min(1, (s - c) / (1 - c) * 1.15))); max = 28000; sub = `${(speed / 3600).toFixed(1)} km/s · rocket climb`; } }
     return { speed, alt, max, sub, prog: s, ctx: 'profile', phase: state.cruising ? scenes.cruise.telemetry().phase || ph : ph, altSub: { HX5: 'cruise 26 km', QSA: 'cruise 17 km', SP1: 'space begins at 100 km', SP1O: 'the stations fly at 500 km' }[b.mode] };
   }

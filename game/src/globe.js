@@ -382,8 +382,15 @@ export function sp1oCruiseShare(l) { return l.mode === 'SP1O' && l.km > 700 && l
 /** HX-5 over land (job J100): 0 over sea and the poles, 1 where the sea route has to cross land and the aircraft flies
  *  subsonic at 12 km; s is the fraction of the flown path. The stretches come from the timing model's land grid. */
 export const HX5_SUB_ALT = 12;
+/** The part of an SP-1 leg flown on rockets, as [start, end] fractions of its path: all of it from a Gate on the coast,
+ *  less the subsonic ferry over land at an airport end (job J117). */
+export function sp1Boost(l) {
+  let a = 0, b = 1; const R = l.mode === 'SP1' && l.flight && l.flight.subsonic;
+  if (R) for (const [x, y] of R) { if (x <= .0001) a = Math.max(a, y); if (y >= .9999) b = Math.min(b, x); }
+  return [a, Math.max(a + .01, b)];
+}
 export function hx5Sub(l, s) {
-  const R = l.mode === 'HX5' && l.flight && l.flight.subsonic; if (!R) return 0;
+  const R = (l.mode === 'HX5' || l.mode === 'SP1') && l.flight && l.flight.subsonic; if (!R) return 0;   // SP-1 from an airport: the ferry to the sea and back (J117)
   const e = clamp(90 / Math.max(l.km || 1, 1), .004, .04);       // about 90 km to slow down or speed up
   let k = 0; for (const [a, b] of R) k = Math.max(k, Math.min(smooth((s - a + e) / e), smooth((b + e - s) / e)));
   return k;
@@ -393,7 +400,14 @@ export function altitudeProfile(l) {
   const ramp = (s, climbKm, descKm, top) => { const a = clamp(climbKm / km, .02, .45), b = clamp(descKm / km, .02, .45); return top * Math.min(smooth(s / a), smooth((1 - s) / b)); };
   if (m === 'HX5') return (s) => { const h = ramp(s, 450, 400, 26); return h - Math.max(0, h - HX5_SUB_ALT) * hx5Sub(l, s); };
   if (m === 'QSA') return (s) => ramp(s, 250, 220, 17);
-  if (m === 'SP1') { const ap = clamp(100 + km / 200, 120, 220); return (s) => ap * Math.pow(Math.sin(Math.PI * clamp(s, 0, 1)), .8); }
+  if (m === 'SP1') {
+    // from an airport inland the spaceplane first flies subsonic at 12 km to the sea, and the same at the far end (J117);
+    // the suborbital arc spans only the stretch between
+    const [a, b] = sp1Boost(l), ap = clamp(100 + km * (b - a) / 200, 120, 220);
+    if (a < .001 && b > .999) return (s) => ap * Math.pow(Math.sin(Math.PI * clamp(s, 0, 1)), .8);
+    const e = clamp(60 / km, .003, .03);
+    return (s) => { const base = HX5_SUB_ALT * Math.min(smooth(s / e), smooth((1 - s) / e)), u = clamp((s - a) / Math.max(1e-6, b - a), 0, 1); return base + (ap - base) * Math.pow(Math.sin(Math.PI * u), .8); };
+  }
   if (m === 'SP1O') {   // one flight in two phases: an air-breathing cruise at about Mach 8 and 32 km to the equator, then the rocket climb to 500 km
     const c = sp1oCruiseShare(l); if (c < .02) return (s) => 500 * smooth(Math.pow(s, .7));
     return (s) => s < c ? 32 * smooth(s / Math.min(.3 * c, .06)) : 32 + 468 * smooth(Math.pow((s - c) / (1 - c), .7)); }

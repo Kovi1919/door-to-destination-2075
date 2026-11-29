@@ -1,10 +1,10 @@
 {
-  "date": "2026-11-27T20:54:50.835Z",
+  "date": "2026-11-29T00:11:31.320Z",
   "checks": [
     {
       "name": "12 model pairs: game times equal timing-model/output/results.csv (fastest and Hive default)",
       "ok": true,
-      "detail": "largest difference 0.046 min (the CSV rounds to 0.1 min)"
+      "detail": "largest difference 0.049 min (the CSV rounds to 0.1 min)"
     },
     {
       "name": "all 2970 Earth trips between 55 places: leg sum equals the chain time the model gave",
@@ -61,7 +61,7 @@
         "clock": "03:04:41",
         "total": "3 h 05",
         "scenes": "air corridor hub globe cruise",
-        "seconds": 20.986
+        "seconds": 20.295
       }
     },
     {
@@ -71,17 +71,17 @@
         "clock": "02:34:14",
         "total": "2 h 34",
         "scenes": "street corridor hub globe cruise",
-        "seconds": 25.326
+        "seconds": 22.664
       }
     },
     {
       "name": "plays end to end: zermatt → ollantaytambo (fastest)",
       "ok": true,
       "detail": {
-        "clock": "04:01:45",
-        "total": "4 h 02",
-        "scenes": "air corridor hub globe cruise",
-        "seconds": 24.136
+        "clock": "05:37:15",
+        "total": "5 h 37",
+        "scenes": "street corridor hub globe cruise air",
+        "seconds": 19.542
       }
     },
     {
@@ -91,17 +91,17 @@
         "clock": "04:45:29",
         "total": "4 h 45",
         "scenes": "air corridor hub globe cruise street",
-        "seconds": 20.409
+        "seconds": 19.94
       }
     },
     {
       "name": "plays end to end: paris → tokyo (fastest)",
       "ok": true,
       "detail": {
-        "clock": "03:36:23",
-        "total": "3 h 36",
+        "clock": "02:22:30",
+        "total": "2 h 23",
         "scenes": "street corridor hub globe cruise",
-        "seconds": 22.889
+        "seconds": 15.594
       }
     },
     {
@@ -111,7 +111,7 @@
         "clock": "03:10:40",
         "total": "3 h 11",
         "scenes": "street corridor hub globe cruise space",
-        "seconds": 13.621
+        "seconds": 12.969
       }
     },
     {
@@ -121,7 +121,7 @@
         "clock": "02:50:55",
         "total": "2 h 51",
         "scenes": "street hub globe cruise space",
-        "seconds": 12.849
+        "seconds": 11.864
       }
     },
     {
@@ -137,6 +137,26 @@
           "phase": "Over land · subsonic at 12 km, 900 km/h · Mach 5 only over sea and the poles",
           "alt": 12167.477658981119,
           "prog": 0.14316432357226402
+        }
+      }
+    },
+    {
+      "name": "SP-1 from an airport: subsonic at 12 km over land, rockets and the arc over the sea",
+      "ok": true,
+      "detail": {
+        "highSamples": 29,
+        "trip": "csorvas>sydney",
+        "ferryKm": 602,
+        "sp1TripsFromAirports": 1667,
+        "tripsWithFerry": 1230,
+        "slowSamples": 52,
+        "example": {
+          "mode": "SP1",
+          "speed": 825.3115800108172,
+          "sub": "Mach 0.78 · subsonic over land",
+          "phase": "Over land · subsonic at 12 km, 900 km/h · the rockets light over the sea",
+          "alt": 11004.15440014423,
+          "prog": 0.0033030138934485778
         }
       }
     },
@@ -180,7 +200,7 @@
       "name": "no jumps: in every shot of the played journeys the pod and the camera move continuously",
       "ok": true,
       "detail": {
-        "frames": 10305,
+        "frames": 14759,
         "jumps": []
       }
     },
@@ -188,7 +208,7 @@
       "name": "no pod passes through another pod, or through the aircraft, during the played journeys",
       "ok": true,
       "detail": {
-        "frames": 10305,
+        "frames": 14759,
         "overlaps": []
       }
     },
@@ -230,10 +250,10 @@
         {
           "mode": "ARR",
           "dir": "arr",
-          "p": 0.57,
+          "p": 0.572,
           "focus": "aircraft",
           "toAircraftDeg": 3.9,
-          "toPodDeg": 10.6,
+          "toPodDeg": 10.8,
           "who": "aircraft"
         }
       ]
@@ -247,7 +267,7 @@
           "H 600 km/h, 9 m",
           "T 300 km/h, 0 m",
           "HX5 5382 km/h, 26 km",
-          "SP1 25902 km/h, 143 km",
+          "SP1 25902 km/h, 141 km",
           "SP1O 27400 km/h, 500 km",
           "DOCK 27400 km/h, 500 km"
         ],
@@ -294,8 +314,8 @@
       "name": "rotor sequence, frame by frame at real-time pace (60 fps): no arm tip or blade tip jumps (more than 15 cm a frame) outside spin-up, the hubs index forwards only, and the wheels are down within 1.5 m of the pad",
       "ok": true,
       "detail": {
-        "maxJumpPerFrameM": 0.109,
-        "at": "stow 0.120",
+        "maxJumpPerFrameM": 0.091,
+        "at": "stow 0.168",
         "hubTurnedBackwards": 0,
         "wheels": [
           [
@@ -330,7 +350,7 @@
       "name": "traffic rules during the played journeys: 0 violations",
       "ok": true,
       "detail": {
-        "checks": 6180594,
+        "checks": 6236530,
         "violations": []
       }
     },

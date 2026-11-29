@@ -7,7 +7,7 @@
 
 ## Play it
 
-- **From disk, no network:** open `dist/door-to-destination-globe.html`. Everything is inside one file of 6.0 MB.
+- **From disk, no network:** open `dist/door-to-destination-globe.html`. Everything is inside one file of 6.8 MB.
 - **Hosted (for example GitHub Pages):** open `index.html`. It loads three.js r170 from a pinned CDN URL with a subresource-integrity hash, and nothing else.
 
 Controls:
@@ -111,11 +111,12 @@ Points for the producer:
   - **Places.** The 24 places of the model's 12 city pairs, plus 31 more in `data/places.csv`: cities on every continent and seven villages (Zermatt, Loiyangalani, Hampi, Shirakawa-go, Monument Valley, Ollantaytambo, Silverton). A village needs a high-speed road port within the pod's air range (130 km with the roof rotors), so that file also adds one port near each. These additions are game data, tagged [S].
   - **The 12 model pairs** have their listed long-haul options and sourced 2026 itineraries. Csorvás → Singapore shows **3 h 05** by SP-1 (fastest) or **4 h 45** by HX-5 (Hive default). London → Sydney shows **2 h 34**. The test reads these from the model's results file, so the game follows the model if it changes.
   - **Reversed pairs** use the same flights reversed. Their 2026 figure is the forward trip's, and the game says so.
-  - **Every other pair is auto-routed.** The model's own rules choose between candidate SP-1 flights between the two Gates each end reaches fastest, candidate HX-5 flights between the two nearest hypersonic hubs, a QSA flight, or the pod alone. **Launch corridors and Mach 5 sea routing are not checked for these pairs**, and the game flags them.
-  - **Pairs with no chain.** Of 2,970 ordered pairs, 2,830 have a chain. The other 140 are pairs too close for a long-haul flight with no ground link or shared airport in the model (for example Wellington to Sydney); the game says so. Every place has a trip to a station.
+  - **Every other pair is auto-routed.** The model's own rules choose between the eight quickest SP-1 flights between any airports or Gates near the two ends (see the next point), candidate HX-5 flights between the five hypersonic airports each end reaches fastest, a QSA flight, or the pod alone. Every HX-5 flight follows the model's sea route (J100). **SP-1 launch corridors are not checked for these pairs** beyond the land rule below, and the game flags them.
+  - **The SP-1 flies from every international airport** (user decision, applied in the timing model as J117, 28 Nov 2026), not only from the 28 coastal Gates. It lights its rockets only over the sea: from an inland airport it first flies subsonic (900 km/h, 12 km up) along its heading to the coast, and the same at the far end. The model's table `timing-model/data/sp1_land_km.csv` gives that land distance for every airport and heading; an end with more than 1,500 km of it gets no SP-1. For each pair the exporter times every pair of nearby airports with the model's figures (minutes to reach the airport, the land stretch, the flight) and hands the eight quickest to the model, which builds and chooses the chain. A search three times wider finds no faster trip. Of the 2,970 trips, 1,820 are now fastest by SP-1 and 1,667 of those use an airport at one end or both; the median fastest trip fell from 3 h 34 to 3 h 09. The land rule also checks what the earlier build did not: 580 trips that used an unchecked SP-1 between two Gates across a continent are slower now (for example Ollantaytambo → Mumbai, 2 h 54 before, 6 h 30 by HX-5 now), because that flight would have crossed land under rocket power.
+  - **Every pair has a trip.** All 2,970 ordered pairs between the 55 places have a chain. An earlier build had 140 pairs without one (too close for a long-haul flight, with no ground link or shared airport); the airports added to the model at the capitals and the busiest cities closed them. Every place has a trip to a station.
 - **2026 comparison.** It is sourced for the 12 pairs. For every other pair it is an **estimate**, marked "≈": 45 min to the airport (150 from a village), 120 min before the flight, flights at 880 km/h on a route 8% longer than the straight line with 30 min a flight, 3 h per connection (one above 10,000 km, two above 17,500 km), 60 min after landing and 30 min to the door (150 to a village). Under 300 km it is a car at 80 km/h. The numbers are fitted to the 12 sourced trips and stored in `journeys.json`.
 - **Station trips** use the model for the Earth part: the door, the air hop or city streets, the high-speed road and 28 minutes of spaceplane handling at the airport. The flight up is this game's proposal, in `data/space_parameters.json`: ONE SP-1/O flight in two phases, an air-breathing hypersonic cruise inside the atmosphere to the equator at about Mach 8 (8,700 km/h; NASA's X-43A scramjet reached Mach 9.6 in 2004), then the rocket climb to the ring, 90 min from the equator to docking, then 30 min to dock and ride the lift down. All 55 places have a station trip, each from the airport that gives the shortest time; the full list is in `data/station_trip_times.md`. Examples: Singapore **2 h 40**, New York **3 h 11**, London **3 h 20**, Nairobi **2 h 51**, Csorvás **3 h 37** from Budapest. The median is 3 h 10 (`data/station_trip_times.md`). Energy is shown only for the Earth part, because the model has no orbital energy.
-- **Open point of the one-flight rule.** A flight from a high latitude must turn east into the equatorial ring. The game assumes the spaceplane makes this turn on its wings in the upper air as it crosses the equator. The propellant and heating this costs are not modelled. The timing model and the project bible still treat spaceports (Gates) and hypersonic airports as separate places; in the game every airport launches the SP-1/O, and the Earth trips keep the model's own airports until the model is changed.
+- **Open point of the one-flight rule.** A flight from a high latitude must turn east into the equatorial ring. The game assumes the spaceplane makes this turn on its wings in the upper air as it crosses the equator. The propellant and heating this costs are not modelled. Every airport launches the SP-1/O, and since J117 the SP-1 of the Earth trips flies from every international airport too.
 - **Why one ring over the equator.** Near the equator the Earth's magnetic field turns away most cosmic rays: the dose inside is about 13 to 14 mSv a year behind the 2.1 t/m² wall, below the 20 mSv a year limit for radiation workers; the same wall in an orbit inclined 58° would give about 44. Six stations on one circle can never meet, and a station passes over an equatorial Gate every 17 minutes. The price is that a flight from an airport away from the equator must cruise to the equator first. The numbers are from the project's station note (`DAEDALUS_V7_LOW_ORBIT.md`), which cites Globus and Strout (2017).
 - **Can the Earth's magnetic field protect a station from space debris? No.** The field turns charged particles, so it cuts radiation in low orbit. Debris is uncharged matter moving at 7–8 km/s and is not deflected. The stations rely on their rock shield (about 1.7 m, 4.5 t/m²), which stops small fragments, and on the Hive tracking larger objects so that they can be avoided or removed by clean-up tugs. Low orbit is where debris is densest, so this is the price of being 1.5 hours from Earth.
 - **Not settled by the game:** building six stations of about 70 million tonnes each in low orbit, and keeping them clear of the atmosphere's drag, is not costed here. The papers are being brought into line with this design.
@@ -154,13 +155,16 @@ Road mode runs a compact port of the rule engine from the earlier game (now in [
 ```
 node game/tests/run_tests.mjs            # checks; writes tests/test-report.json
 node game/tests/run_tests.mjs --shots    # also renders the screenshots below
+node game/tests/journeys_all.mjs         # plays one journey for every distinct sequence of steps
 node game/tests/perf.mjs 1600 1000 2     # frames per second in each scene, at a 3200 x 2000 screen
 ```
 
-The test uses Playwright with Chrome and checks 31 things. The latest run passed all 31 (`tests/test-report.json`):
+`journeys_all.mjs` plays one journey for each of the 55 distinct step sequences in the export and checks the 287 handovers between scenes: a city drive that leaves for the high-speed road, the grid trunk or the airport must end inside the port gate, and the pod's speed must carry over the cut. The latest run passed all 55 (`tests/journeys_all_report.json`).
+
+`run_tests.mjs` uses Playwright with Chrome and checks 36 things. The latest run passed all 36 (`tests/test-report.json`):
 - The self-contained build opens from disk with no console errors or warnings and makes no network request.
 - The game times match `timing-model/output/results.csv` for all 12 pairs, both fastest and Hive default, to within the CSV's 0.1 min rounding.
-- For all 2,830 Earth trips between the 55 places and all 55 station trips, the legs add up to the totals the model gave.
+- For all 2,970 Earth trips between the 55 places and all 55 station trips, the legs add up to the totals the model gave.
 - Every place has a station trip, and each is one spaceplane flight with no change of aircraft.
 - Every place reaches at least 30 others; the 2026 time is sourced for the 24 model trips and an estimate for the rest.
 - The headline numbers match the model's results file: 3 h 05, 4 h 45 and 2 h 34.
@@ -174,6 +178,11 @@ The test uses Playwright with Chrome and checks 31 things. The latest run passed
 - Each of the four emergencies plays end to end: the clock ends on the exported total, the steps add up, the pod's hops follow the timing model's air-hop rule, and treatment starts sooner than in 2026.
 - The rotor deploy and stow, run frame by frame at real-time pace (60 fps): no arm tip or blade tip jumps (moves more than 15 cm in a frame) outside spin-up, the hubs turn only forwards to their fold positions, and the wheels are down whenever the pod is within 1.5 m of the pad.
 - The interface shows a live speed in every mode (for example 600 km/h on the highway, 5,382 for the HX-5, 27,400 in orbit), and the height, step, arrival, energy and next-step fields are filled.
+- Over land the HX-5 flies subsonic: 12 km up at 900 km/h on the stretches the model marks, Mach 5 only over sea.
+- An SP-1 from an inland airport flies subsonic at 12 km over land, and its arc above 100 km lies over the sea; more than 100 fastest trips use an airport, not a Gate.
+- At the airport the camera stays on the vehicle the travellers are in: the pod until they board, the aircraft after.
+- The distance to go counts down only with ground covered, not during the vertical lift or the landing.
+- The planner needs no scrolling at 1280 × 720, 1600 × 1000 and 1920 × 1080.
 - The phone layout (390 × 844) works.
 - `index.html` loads three.js from the pinned CDN with SRI, and makes no other request.
 

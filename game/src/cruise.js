@@ -95,7 +95,7 @@ export class CruiseScene {
     if (!this.camInit) { this.camera.position.copy(want); this.camInit = true; }
     this.camera.position.lerp(want, 1 - Math.exp(-dt * 2.5)); this.camera.lookAt(look);
     this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position);
-    this.st = { alt, phase: sp ? (alt > 90 ? 'Above the air · black sky, the Earth’s curve below' : 'Climbing out of the air') : this.mode === 'HX5' ? (o.slow > .5 ? 'Over land · subsonic at 12 km, no sonic boom on the ground · Mach 5 again at the coast' : 'Cruise at 26 km · Mach 5 · the sky above is deep indigo') : 'Cruise at 17 km · Mach 1.7 · far above the weather' };
+    this.st = { alt, phase: sp ? (o.slow > .5 ? 'Over land · subsonic at 12 km, no sonic boom on the ground · the rockets light over the sea' : alt > 90 ? 'Above the air · black sky, the Earth’s curve below' : 'Climbing out of the air') : this.mode === 'HX5' ? (o.slow > .5 ? 'Over land · subsonic at 12 km, no sonic boom on the ground · Mach 5 again at the coast' : 'Cruise at 26 km · Mach 5 · the sky above is deep indigo') : 'Cruise at 17 km · Mach 1.7 · far above the weather' };
   }
   telemetry() { return this.st || {}; }
 }

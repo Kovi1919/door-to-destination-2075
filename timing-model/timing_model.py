@@ -188,6 +188,43 @@ def hx5_sea_route(a, b, P):
     return v[1], v[2], v[3]
 
 
+_SP1LAND = None
+
+
+def load_sp1_land(path=None):
+    """Land km an SP-1 flies subsonic from an airport before it reaches the sea, per hub and whole-degree bearing
+    (data/sp1_land_km.csv, built by tools/sp1_land_bearings.py; job J117). {hub_id: [360 values]}."""
+    path = path or os.path.join(DATA, "sp1_land_km.csv")
+    table = {}
+    if not os.path.exists(path):
+        return table
+    with open(path, encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            table.setdefault(r["hub"], [None] * 360)[int(r["bearing_deg"]) % 360] = float(r["land_km"])
+    return table
+
+
+def bearing_deg(a_lat, a_lon, b_lat, b_lon):
+    p1, p2, dl = math.radians(a_lat), math.radians(b_lat), math.radians(b_lon - a_lon)
+    return (math.degrees(math.atan2(math.sin(dl) * math.cos(p2),
+                                    math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl))) + 360) % 360
+
+
+def sp1_land_km(hub, bearing, strict=False):
+    """Subsonic land km at one end of an SP-1 flight from or to an airport (J117). On listed routes a Gate launches
+    and lands under its own curated corridor rule (data/routes.csv notes): 0. On automatic routes (strict) the land
+    rule applies to Gates too. None if the hub is not in the table."""
+    global _SP1LAND
+    if hub.kind != "hx_hub" and not strict:
+        return 0.0
+    if _SP1LAND is None:
+        _SP1LAND = load_sp1_land()
+    row = _SP1LAND.get(hub.id)
+    if row is None:
+        return None
+    return row[int(round(bearing)) % 360]
+
+
 def load_links(path=None):
     """Pairs of landmasses joined by a fixed link (data/links.csv, rows with used_by_model = y).
     "" is the continental network. Returns a set of frozensets."""
@@ -636,10 +673,12 @@ def flight_km(route, hubs, P):
 
 def flight_leg(vehicle, km, P, label, subsonic_km=0.0, extra_min=0.0, land_fraction=None):
     if vehicle == "SP1":
-        if km <= P["sp1_long_break_km"]:
-            t = P["sp1_fixed_min"] + km / P["sp1_km_per_min"]
+        boost = km - subsonic_km       # J117: the land part at an airport end is flown at the 900 km/h land rule
+        if boost <= P["sp1_long_break_km"]:
+            t = P["sp1_fixed_min"] + boost / P["sp1_km_per_min"]
         else:
-            t = P["sp1_long_fixed_min"] + (km - P["sp1_long_break_km"]) * P["sp1_long_min_per_1000km"] / 1000
+            t = P["sp1_long_fixed_min"] + (boost - P["sp1_long_break_km"]) * P["sp1_long_min_per_1000km"] / 1000
+        t += subsonic_km / P["hx5_subsonic_kmh"] * 60
         per_km, full = P["sp1_kwh_per_seat_km"], P["sp1_kwh_per_seat_full"]
     elif vehicle == "HX5":
         t = (P["hx5_fixed_min"] + (km - subsonic_km) / P["hx5_cruise_kmh"] * 60
@@ -653,11 +692,20 @@ def flight_leg(vehicle, km, P, label, subsonic_km=0.0, extra_min=0.0, land_fract
     else:
         raise ValueError(vehicle)
     seat = per_km * km
+    if vehicle == "SP1" and subsonic_km:
+        # J117: the ferry km are costed at the ferry rate (aircraft-energy), not at the SP-1 seat-km rate
+        ferry = subsonic_km * P.get("sp1_ferry_kwh_per_seat_km", 0.0)
+        seat = per_km * (km - subsonic_km) + ferry
+        full = full + ferry
     return Leg(vehicle, label, t + extra_min, km, seat_kwh=seat, seat_kwh_full=max(full, seat),
                note=(f"+{extra_min:.0f} min corridor" if extra_min else ""))
 
 
-def departure_handling(hub, P):
+def departure_handling(hub, P, spaceplane=False):
+    if spaceplane and not hub.is_gate:     # J117: an SP-1 from an airport; its apron is airside, same handling as a Gate
+        spur = P["spaceport_spur_km"]
+        return Leg("DEP", f"Spaceplane departure at {hub.name}: airside spur to the spaceplane apron, board by bridge, strap in, taxi",
+                   P["spaceport_departure_min"], pod_kwh=spur * P["trunk_kwh_per_km"], note=f"includes the {spur:.0f} km spur")
     if hub.is_gate:
         spur = P["spaceport_spur_km"]
         return Leg("DEP", f"Spaceport departure at {hub.name}: spur to the spaceplane stand, board by bridge, strap in",
@@ -667,8 +715,12 @@ def departure_handling(hub, P):
                P["airport_departure_min"])
 
 
-def arrival_handling(hub, P, flown_ashore=False):
+def arrival_handling(hub, P, flown_ashore=False, spaceplane=False):
     """flown_ashore: the pod leaves a sea-platform Gate by air hop, so there is no spur back to a terminal."""
+    if spaceplane and not hub.is_gate:     # J117: an SP-1 into an airport
+        spur = P["spaceport_spur_km"]
+        return Leg("ARR", f"Spaceplane arrival at {hub.name}: runway landing, taxi to the apron, into the pod, airside spur to the terminal",
+                   P["spaceport_arrival_min"], pod_kwh=spur * P["trunk_kwh_per_km"], note=f"includes the {spur:.0f} km spur")
     if hub.is_gate and (hub.air_hop_access or (hub.sea_platform and flown_ashore)):
         return Leg("ARR", f"Platform arrival at {hub.name}: runway landing, taxi to the stand, into a waiting pod",
                    P["platform_arrival_min"])
@@ -691,6 +743,15 @@ def build_flight_chain(origin, dest, route, hubs, P, ports, pair_id=""):
         return None
     sea = hx5_sea_route(a, b, P) if route.vehicle == "HX5" and P.get("hx5_sea_routing") else None
     flags = []
+    sp1_land = 0.0
+    if route.vehicle == "SP1" and P.get("sp1_from_airports"):
+        turn = 180 if route.routing == "long_way" else 0
+        strict = route.option.startswith("sp1_auto_")
+        lo = sp1_land_km(a, bearing_deg(a.lat, a.lon, b.lat, b.lon) + turn, strict)
+        li = sp1_land_km(b, bearing_deg(b.lat, b.lon, a.lat, a.lon) + turn, strict)
+        if lo is None or li is None or max(lo, li) > P.get("sp1_max_ferry_km", 1e9):
+            return None              # beyond the longest ferry the Hive offers the HX-5 (aircraft-energy J117)
+        sp1_land = lo + li
     if sea is not None:
         km, sub, wps = sea
         how = (f"Mach 5 over oceans and poles only, {sub:,.0f} km over land subsonic" if sub >= 0.5
@@ -700,6 +761,10 @@ def build_flight_chain(origin, dest, route, hubs, P, ports, pair_id=""):
         sub, wps = route.subsonic_km, None
         how = {"gc": "great circle", "long_way": "the long way round",
                "waypoints": "by the listed sea waypoints", "factor": "ocean/polar route"}[route.routing]
+        if route.vehicle == "SP1":
+            sub = sp1_land
+            if sub >= 0.5:
+                how += f", {sub:,.0f} km over land subsonic to and from the sea"
         if route.vehicle == "HX5" and P.get("hx5_sea_routing"):
             flags.append("HX-5 route not in the sea-route table")
     fl = flight_leg(route.vehicle, km, P,
@@ -708,7 +773,8 @@ def build_flight_chain(origin, dest, route, hubs, P, ports, pair_id=""):
                     land_fraction=route.land_fraction)
     fl.path = wps
     flown_ashore = b.sea_platform and bool(arr) and arr[0].mode == "A"
-    legs = [leg_door(P)] + dep + [departure_handling(a, P), fl, arrival_handling(b, P, flown_ashore)] + arr
+    sp = route.vehicle == "SP1"
+    legs = [leg_door(P)] + dep + [departure_handling(a, P, sp), fl, arrival_handling(b, P, flown_ashore, sp)] + arr
     if route.extra_min:
         flags.append(f"+{route.extra_min:.0f} min launch corridor over land")
     if route.vehicle == "SP1" and km > P["sp1_long_break_km"]:
@@ -829,6 +895,23 @@ def auto_hx5_routes(pair_id, origin, dest, hubs, listed, P):
             for a in near_o for b in near_d if a.id != b.id and (a.id, b.id) not in have]
 
 
+def auto_sp1_routes(pair_id, origin, dest, hubs, listed, P):
+    """J117: every Gate and HX-5 hub within sp1_auto_option_radius_km of each end becomes an SP-1 option (at least
+    sp1_auto_min_km apart), unless the pair already lists that hub pair."""
+    rad = P.get("sp1_auto_option_radius_km")
+    if not rad or not P.get("sp1_from_airports"):
+        return []
+    R = P["earth_radius_km"]
+    have = {(r.from_hub, r.to_hub) for r in listed if r.vehicle == "SP1"}
+    cand = [h for h in hubs.values() if h.kind in ("hx_hub", "gate")]
+    near_o = [h for h in cand if gc_km(origin.lat, origin.lon, h.lat, h.lon, R) <= rad]
+    near_d = [h for h in cand if gc_km(dest.lat, dest.lon, h.lat, h.lon, R) <= rad]
+    return [Route(pair_id, f"sp1_auto_{a.id}_{b.id}", "SP1", a.id, b.id, "gc", [], None, 0.0, 0.0, None, "[S]",
+                  "J117: automatic SP-1 option (every airport and Gate within the radius of each end); launch corridor not checked")
+            for a in near_o for b in near_d
+            if a.id != b.id and (a.id, b.id) not in have and gc_km(a.lat, a.lon, b.lat, b.lon, R) >= P["sp1_auto_min_km"]]
+
+
 def hx5_fallback(result):
     """The fastest HX-5-only chain of a pair (J108), or None."""
     hx = [c for c in result.chains if c.vehicle == "HX5"]
@@ -844,7 +927,7 @@ def run_model(P=None, occupants=None, pairs=None, hubs=None, routes=None):
     results = []
     for p in pairs:
         rs = [r for r in routes if r.pair_id == p.id]
-        rs += auto_hx5_routes(p.id, p.origin, p.dest, hubs, rs, P)
+        rs += auto_hx5_routes(p.id, p.origin, p.dest, hubs, rs, P) + auto_sp1_routes(p.id, p.origin, p.dest, hubs, rs, P)
         chains = build_chains(p.origin, p.dest, hubs, rs, P, p.id)
         straight = gc_km(p.origin.lat, p.origin.lon, p.dest.lat, p.dest.lon, P["earth_radius_km"])
         results.append(PairResult(p, straight, chains,

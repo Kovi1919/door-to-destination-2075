@@ -1,6 +1,6 @@
 # Timing model: door to door, 2026 against 2075
 
-This small program checks the headline claim of *Door to Destination*. The claim: the far side of the planet takes **18–40 hours** door to door today and takes **about 2¼–5 hours** in 2075.
+This small program checks the headline claim of *Door to Destination*. The claim: the far side of the planet takes **18–40 hours** door to door today and takes **about 2–5 hours** in 2075.
 
 It rebuilds every 2075 journey from first principles. It uses:
 
@@ -34,8 +34,8 @@ python -m unittest discover -s tests -v       # the tests
 
 | | 2026 | 2075, fastest chain | 2075, energy-rule default |
 |---|---|---|---|
-| Median of the 12 pairs | **31 h 25** | **3 h 07** | 3 h 14 |
-| Range | 18 h 28 – 39 h 36 | 2 h 12 – 4 h 49 | 2 h 12 – 4 h 49 |
+| Median of the 12 pairs | **31 h 25** | **2 h 34** | 2 h 44 |
+| Range | 18 h 28 – 39 h 36 | 1 h 50 – 3 h 31 | 1 h 50 – 4 h 46 |
 | Csorvás (HU) → Singapore | 18 h 28 | **3 h 05** (SP-1 spaceplane, Adriatic Gate) | 4 h 45 (HX-5 hypersonic from Sofia) |
 | London → Sydney | 27 h 35 | **2 h 34** (SP-1) | same |
 
@@ -167,7 +167,7 @@ E = 16.32 kWh (2 min of hover: 450 kW shaft / 0.92)  +  3.24 kWh (climb to 450 m
    | Spaceport ("Gate") | 28 out (J102), 22 in. A sea platform reached by air hop takes 15 in |
    | QSA-2075 supersonic | 25 + d / 1,807 × 60 over sea; 25 + d / 1,220 × 60 over land |
    | HX-5 hypersonic | 43 + d / 5,382 × 60, plus subsonic stretches at 900 km/h; d and the subsonic km come from the sea-route table (see "HX-5 sea routes" below) |
-   | SP-1 spaceplane | 25 + d / 1,000. Beyond 20,000 km: 45 + (d − 20,000) × 2.25 / 1,000 |
+   | SP-1 spaceplane | 25 + d / 1,000. Beyond 20,000 km: 45 + (d − 20,000) × 2.25 / 1,000. From or to an airport (J117): 25 + (d − f) / 1,000 + f / 15, where f is the subsonic ferry km at both ends (see "SP-1 from every airport") |
 
 3. **Access legs (how a door reaches a hub).** For each end, the model times every allowed way and keeps the fastest:
    - city streets, up to 50 km;
@@ -210,8 +210,8 @@ The reference is the project bible, §4 (25 November 2026). It quotes this model
 | London → Sydney | 2 h 34 | 2 h 34 | pass |
 | The other 10 pairs, every listed option, every 2026 total | — | — | pass |
 | Median, 2026 | 31 h 25 | 31 h 25 | pass |
-| Median, 2075, fastest chain | 3 h 07 | 3 h 07 | pass |
-| Median, 2075, energy-rule default | 3 h 14 | 3 h 14 | pass |
+| Median, 2075, fastest chain | 2 h 34 | 2 h 34 | pass |
+| Median, 2075, energy-rule default | 2 h 44 | 2 h 44 | pass |
 | Air hop 30 km | 9.6 min, 60.1 kWh | 9.6 min, about 57–60 kWh | pass |
 | Maglev energy (600 km/h) | 2.54 solo (baseline); 1.97 in the later-upgrade platoon, kWh per pod-km | 2.54, 1.97 | pass |
 | Baseline spacing and capacity | 333 m, 1,800 pods an hour per lane | about 333 m, 1,800 | pass |
@@ -297,6 +297,11 @@ Tags: **[F]** fact (2026, sourced); **[C]** calculated in the project dossiers f
 | `sp1_long_min_per_1000km` | 2.25 | min | [C] | GSP 4.2 |
 | `sp1_long_break_km` | 20,000 | km | [C] | GSP 4.2 |
 | `sp1_offer_threshold_km` | 12,000 | km | [P] | GSP 4.3 / HXD. Below this the SP-1 is the urgent option when a hypersonic chain exists |
+| `sp1_from_airports` | on | switch | [P] | J117, the user's decision. The SP-1 also flies from every international airport (every HX-5 hub) |
+| `sp1_auto_option_radius_km` | 900 | km | [P] | J117. Every Gate and airport within this distance of each end is an automatic SP-1 option |
+| `sp1_auto_min_km` | 5,000 | km | [C] | GSP 4.2: the block-time formula covers 5,000–20,000 km |
+| `sp1_max_ferry_km` | 1,500 | km | [S] | Aircraft-energy J117 ([A] there): the longest subsonic ferry at each end; beyond it, no SP-1 |
+| `sp1_ferry_kwh_per_seat_km` | 8.5 | kWh per seat-km | [C] | Aircraft-energy J117: 30–35 kg LH2 per ferry km, 1.6–1.8 MWh per km at the hub, about 8–9 MWh a seat per 1,000 km |
 | `energy_rule_saving` | 0.15 | share | [P] | GSP 4.3. Lowest-energy chain unless a faster one saves at least 15% |
 | `pod_occupants` | 4 | people | [P] | GSP 5a. People sharing one pod (`--occupants`) |
 | `road_kwh_per_km` | 0.2 | kWh per pod-km | [P] | AERO X-75 spec / GSP 1.4 |
@@ -678,7 +683,46 @@ So every pair is under 6 hours door to door even without the spaceplane.
 
 `python run.py --pair N` lists the listed chains plus the three fastest automatic ones.
 
+## SP-1 from every airport (job J117, 28 November 2026)
+
+The user decided that the SP-1 spaceplane flies between continents from every international airport, not only from the 28 Gates. This matches Paper 4, where the SP-1/O flies to orbit from any international airport. Aircraft-energy defined the rule (bible §4, Hypersonic tab) [P]:
+
+- **Take-off and ferry.** The SP-1 takes off from the runway on its air-breathing first stage. It climbs out like an airliner and ferries subsonic at 900 km/h over land to an ignition zone over sea. Arrival mirrors this: re-entry and glide end over sea, then a subsonic ferry to the airport.
+- **Block time** = 25 + (d − f) / 1,000 + f / 15 minutes, where f is the ferry km at both ends.
+  - Coastal Gates on their listed routes keep f = 0, so their figures are unchanged.
+  - The longest ferry is **1,500 km at each end** [S]; beyond it the Hive offers the HX-5.
+- **Ferry energy** is 8.5 kWh per seat-km for the ferry km; the SP-1 seat-km rate applies to the rest.
+- **Handling** at an airport is as at a Gate: 28 min out, 22 min in, with the apron airside.
+- **The ferry table.** `data/sp1_land_km.csv` comes from `tools/sp1_land_bearings.py`, using Natural Earth 1:10m land and the same poles as the HX-5. For every airport and Gate, and every whole-degree bearing, it gives the land km beyond the free first 150 km up to the first sea or polar point. The model uses the bearing to the other end.
+- **Automatic options.** Every Gate and airport within 900 km of each end, at least 5,000 km apart, is an SP-1 option, as for the HX-5 (J108). On these options the ferry rule applies at both ends, Gates included, so a short great circle that leaves a Gate over land pays for its land leg. The listed Gate options keep their curated corridors.
+
+| Pair | Before: fastest / default | Now: fastest / default | Now flies |
+|---|---:|---:|---|
+| 1 Csorvás → Singapore | 3 h 05 / 4 h 45 | 3 h 05 / 4 h 45 | unchanged (Adriatic Gate SP-1; HX-5 Sofia) |
+| 2 London → Sydney | 2 h 34 | 2 h 34 | unchanged (North Sea Gate) |
+| 3 New York → Perth | 2 h 55 | 2 h 55 | unchanged (Wallops Gate, the long way) |
+| 4 Buenos Aires → Tokyo | 3 h 09 / 3 h 09 | **2 h 49** / 3 h 14 | Montevideo → Haneda / Buenos Aires → Narita |
+| 5 Reykjavík → Auckland | 4 h 49 (HX-5) | **1 h 57** (SP-1) | Keflavík → Auckland |
+| 6 Cape Town → Honolulu | 2 h 13 | **1 h 50** | Cape Town airport → Oahu Sea Gate |
+| 7 Santiago → Beijing | 3 h 18 / 3 h 18 | **2 h 35** / 3 h 01 | Santiago → Jinan / Santiago → Haiyang Gate |
+| 8 Lima → Jakarta | 2 h 47 | **1 h 59** | Lima airport → Jakarta airport |
+| 9 Nairobi → Vancouver | 3 h 31 | 3 h 31 | unchanged (Malindi Gate) |
+| 10 Ushuaia → Anchorage | 4 h 22 (HX-5) | **1 h 53** (SP-1) | Ushuaia → Anchorage |
+| 11 Madrid → Wellington | 3 h 32 / 3 h 32 | **2 h 34** / 2 h 56 | Bilbao → Wellington / Barcelona → Wellington |
+| 12 Los Angeles → Mumbai | 2 h 19 | 2 h 19 | unchanged (Vandenberg Gate) |
+| Median, fastest / default | 3 h 07 / 3 h 14 | **2 h 34 / 2 h 44** | |
+| Range, fastest / default | 2 h 12 – 4 h 49 | 1 h 50 – 3 h 31 / 1 h 50 – 4 h 46 | |
+| Speed-ups | 5.7–15.2× | 6.0–21.1× | |
+
+- **Defaults.** In pairs 4 and 11 the energy rule picks a shorter, lower-energy SP-1 than the fastest one. In pair 4 the default (3 h 14) is now 5 min slower than the old listed long way, because it uses less energy.
+- **Pair 1.** Its default stays the HX-5, because the SP-1 is offered below 12,000 km only for urgent trips.
+- **HX-5-only fallbacks (J108)** are unchanged; every pair is still under 6 hours without the spaceplane.
+- **The headline wording** becomes "about 2 to 5 hours" (fastest 1 h 50 – 3 h 31, default up to 4 h 46) and "six to twenty-one times faster".
+
 ## Limits (read before quoting a number)
+
+- **SP-1 from airports (J117): launch corridors on automatic routes are not curated.** The ferry rule checks only where ignition happens (open sea or the poles). The boost then overflies land at altitude, as the listed Gate routes already do. Designated empty desert or ice corridors also count as ignition zones [A], but the table uses sea and poles only, so inland ferries come out conservative.
+- **SP-1 automatic options fly the great circle only.** There are no automatic long-way-round routes; the listed long-way Gate options (pairs 3, 4 and 12) remain.
 
 - **Schedules.** Every 2075 time assumes the booking is timed to a departure.
   - That is fair for pods and high-speed roads, which run on demand.
@@ -735,6 +779,8 @@ data/links.csv      fixed links between landmasses (bridges, tunnels, causeways)
 data/road_km.csv    real road distances between places, ports and hubs (Natural Earth 1:10m roads; J97)
 data/road_points.csv  coordinates of the points named in road_km.csv
 data/hx5_sea_routes.csv  HX-5 path between every pair of hypersonic hubs at least 3,000 km apart: Mach 5 over oceans and poles only (J100)
+data/sp1_land_km.csv     SP-1 subsonic ferry km per airport or Gate and whole-degree bearing (J117)
+tools/sp1_land_bearings.py  builds data/sp1_land_km.csv
 tools/hx5_land.py   the land grid and over-land measure (Natural Earth 1:10m land; the poles)
 tools/hx5_sea_routes.py  builds data/hx5_sea_routes.csv (needs numpy)
 tools/hx5_land_check.py  checks a game export: no HX-5 leg at Mach 5 over land

@@ -19,11 +19,13 @@ Three kinds of trip:
 * reversed   - the same pair played the other way (the listed flights reversed;
                the 2026 figure is the forward trip's);
 * auto       - any other pair. The route table has no entry, so the exporter
-               offers the model the SP-1 between the two Gates each end reaches
-               fastest and the HX-5 between the two hypersonic hubs each end
-               reaches fastest (ocean/polar factor). The model's own rules then
-               build, time and choose the chain. Launch corridors and Mach 5 sea
-               routing are not checked for these: flagged in the game.
+               offers the model the eight quickest SP-1 pairs of Gates or airports
+               (minutes to reach them plus the subsonic ferry over land plus the
+               flight, J117) and the HX-5 between the five hypersonic hubs each end
+               reaches fastest. The model's own rules then build, time and
+               choose the chain; every HX-5 flight takes the model's sea route
+               (J100). SP-1 launch corridors are not checked for these: flagged
+               in the game.
                Where the model finds no chain, the pair is left out and the game
                says so.
 
@@ -285,6 +287,17 @@ def chain_json(chain, origin, dest, hubs, ports, route, occ, pool):
                 flight["subsonic"] = runs; flight["subsonic_km"] = round(sub_km)
         elif sea is None and route is not None and l.mode in ("SP1", "HX5", "QSA") and route.routing in ("waypoints", "long_way"):
             flight = {"routing": route.routing, "waypoints": route.waypoints}
+        if l.mode == "SP1" and route is not None and PARAMS.get("sp1_from_airports") and l.km > 0:
+            # J117: from an airport the SP-1 flies subsonic over land to the sea before it lights its rockets, and the
+            # same at the far end. The km are the model's (tm.sp1_land_km); the game shows them as the two end stretches.
+            a, b = hubs[chain.from_hub], hubs[chain.to_hub]
+            turn, strict = (180 if route.routing == "long_way" else 0), route.option.startswith("sp1_auto_")
+            lo = tm.sp1_land_km(a, tm.bearing_deg(a.lat, a.lon, b.lat, b.lon) + turn, strict) or 0.0
+            li = tm.sp1_land_km(b, tm.bearing_deg(b.lat, b.lon, a.lat, a.lon) + turn, strict) or 0.0
+            runs = ([[0.0, round(lo / l.km, 4)]] if lo >= 15 else []) + ([[round(1 - li / l.km, 4), 1.0]] if li >= 15 else [])
+            if runs:
+                flight = flight or {"routing": "gc", "waypoints": []}
+                flight["subsonic"] = runs; flight["subsonic_km"] = round(lo + li); flight["ferry_km"] = [round(lo), round(li)]
         ab = (hubs.get(chain.from_hub), hubs.get(chain.to_hub)) if chain.from_hub else ()
         idx.append(pool.add(leg_json(l, frm, to, flight, rename(l.label, l.mode, ab))))
     return {"option": chain.option, "vehicle": chain.vehicle, "min": round(chain.minutes, 4),
@@ -318,15 +331,68 @@ class Router:
             self.cache[k] = [hid for _, hid in scored[:n]]
         return self.cache[k]
 
+    def reach(self, key, place, outbound):
+        """Minutes from the place to every Gate and airport it can reach (or back), cached."""
+        k = (key, "reach", outbound)
+        if k not in self.cache:
+            out = {}
+            for h in self.hubs.values():
+                if h.kind in ("gate", "hx_hub"):
+                    legs = tm.access_legs(place, h, self.P, self.ports, outbound=outbound)
+                    if legs is not None:
+                        out[h.id] = sum(l.minutes for l in legs)
+            self.cache[k] = out
+        return self.cache[k]
+
+    def sp1_ends(self, key, place, other, outbound, n=40):
+        """The n Gates or airports that cost this end least for an SP-1 towards the other place: minutes to reach the
+        hub plus the subsonic ferry over land on that bearing (the model's table, strict rule). A first sieve only."""
+        P, hubs = self.P, self.hubs
+        scored = []
+        for hid, mins in self.reach(key, place, outbound).items():
+            h = hubs[hid]
+            f = tm.sp1_land_km(h, tm.bearing_deg(h.lat, h.lon, other.lat, other.lon), True)
+            if f is None or f > P.get("sp1_max_ferry_km", 1e9) + 400:      # the bearing to the partner hub differs a little
+                continue
+            scored.append((mins + f / P["hx5_subsonic_kmh"] * 60, hid, mins))
+        scored.sort()
+        return [(hid, mins) for _, hid, mins in scored[:n]]
+
+    def sp1_pairs(self, ok, origin, dk, dest, n=8):
+        """J117: the SP-1 flies from every international airport as well as the Gates. Every pair of the two ends'
+        candidate hubs is timed with the model's own figures (minutes to the hub, the ferry over land on the true
+        bearing between the two hubs, the block-time rule), and the n quickest pairs go to the model as options."""
+        P, hubs, R = self.P, self.hubs, self.P["earth_radius_km"]
+        sub, cap, min_km = P["hx5_subsonic_kmh"], P.get("sp1_max_ferry_km", 1e9), P.get("sp1_auto_min_km", 5000)
+        scored = []
+        for g1, m1 in self.sp1_ends(ok, origin, dest, True):
+            a = hubs[g1]
+            for g2, m2 in self.sp1_ends(dk, dest, origin, False):
+                b = hubs[g2]
+                if g1 == g2:
+                    continue
+                d = tm.gc_km(a.lat, a.lon, b.lat, b.lon, R)
+                if d < min_km:
+                    continue
+                lo = tm.sp1_land_km(a, tm.bearing_deg(a.lat, a.lon, b.lat, b.lon), True)
+                li = tm.sp1_land_km(b, tm.bearing_deg(b.lat, b.lon, a.lat, a.lon), True)
+                if lo is None or li is None or max(lo, li) > cap:
+                    continue
+                scored.append((m1 + m2 + P["sp1_fixed_min"] + (d - lo - li) / P["sp1_km_per_min"] + (lo + li) / sub * 60, g1, g2))
+        scored.sort()
+        return [(g1, g2) for _, g1, g2 in scored[:n]]
+
     def auto_routes(self, ok, origin, dk, dest):
         """Candidate long-haul flights for a pair the route table does not list."""
         R, hubs, routes = self.P["earth_radius_km"], self.hubs, []
-        for g1 in self.best(ok, origin, "gate", True):
-            for g2 in self.best(dk, dest, "gate", False):
-                a, b = hubs[g1], hubs[g2]
-                if g1 != g2 and tm.gc_km(a.lat, a.lon, b.lat, b.lon, R) >= 5000:
-                    routes.append(tm.Route("auto", f"sp1_auto_{g1}_{g2}", "SP1", g1, g2, "gc", [], None, 0.0, 0.0, None, "[S]",
-                                           "Auto-routed by the game export: launch corridor not checked"))
+        if self.P.get("sp1_from_airports"):
+            sp1 = self.sp1_pairs(ok, origin, dk, dest)
+        else:
+            sp1 = [(g1, g2) for g1 in self.best(ok, origin, "gate", True) for g2 in self.best(dk, dest, "gate", False)
+                   if g1 != g2 and tm.gc_km(hubs[g1].lat, hubs[g1].lon, hubs[g2].lat, hubs[g2].lon, R) >= 5000]
+        for g1, g2 in sp1:
+            routes.append(tm.Route("auto", f"sp1_auto_{g1}_{g2}", "SP1", g1, g2, "gc", [], None, 0.0, 0.0, None, "[S]",
+                                   "Auto-routed by the game export (J117: any airport or Gate): launch corridor not checked"))
         for h1 in self.best(ok, origin, "hx_hub", True):
             for h2 in self.best(dk, dest, "hx_hub", False):
                 a, b = hubs[h1], hubs[h2]
@@ -449,9 +515,11 @@ def main():
             if (ok, dk) in by_ids:
                 p, kind = by_ids[(ok, dk)], "model"
                 rs = [r for r in routes if r.pair_id == p.id]
+                rs += tm.auto_hx5_routes(p.id, o, d, hubs, rs, P) + tm.auto_sp1_routes(p.id, o, d, hubs, rs, P)
             elif (dk, ok) in by_ids:
                 p, kind = by_ids[(dk, ok)], "reversed"
                 rs = [reverse_route(r) for r in routes if r.pair_id == p.id]
+                rs += tm.auto_hx5_routes(p.id, o, d, hubs, rs, P) + tm.auto_sp1_routes(p.id, o, d, hubs, rs, P)
             else:
                 p, kind = None, "auto"
                 rs = router.auto_routes(ok, o, dk, d)

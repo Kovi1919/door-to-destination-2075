@@ -1,5 +1,5 @@
 {
- "date": "2026-11-27T21:17:26.317Z",
+ "date": "2026-11-29T00:10:32.876Z",
  "speed": 6,
  "cases": [
   {
@@ -30,7 +30,7 @@
      "trip": "csorvas>singapore",
      "from": "DEP/hub",
      "to": "SP1/globe",
-     "vEnd": 362.68571428570596,
+     "vEnd": 380.5214285714206,
      "inPort": null,
      "vStart": 0
     },
@@ -51,7 +51,7 @@
      "vStart": 0
     }
    ],
-   "frames": 2096
+   "frames": 3256
   },
   {
    "o": "csorvas",
@@ -81,7 +81,7 @@
      "trip": "csorvas>singapore",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 361.4285714285653,
+     "vEnd": 395.0571428571305,
      "inPort": null,
      "vStart": 0
     },
@@ -105,12 +105,12 @@
      "trip": "csorvas>singapore",
      "from": "T/corridor",
      "to": "ARRIVE/street",
-     "vEnd": 40,
+     "vEnd": 42.95871587408572,
      "inPort": null,
-     "vStart": 28.447265371773682
+     "vStart": 27.939605887659603
     }
    ],
-   "frames": 1921
+   "frames": 3100
   },
   {
    "o": "csorvas",
@@ -140,7 +140,7 @@
      "trip": "csorvas>london",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 437.56428571428086,
+     "vEnd": 404.249999999989,
      "inPort": null,
      "vStart": 0
     },
@@ -164,12 +164,12 @@
      "trip": "csorvas>london",
      "from": "T/corridor",
      "to": "ARRIVE/street",
-     "vEnd": 40.03888031053242,
+     "vEnd": 40,
      "inPort": null,
-     "vStart": 28.469646872941436
+     "vStart": 28.469650402622143
     }
    ],
-   "frames": 1972
+   "frames": 3023
   },
   {
    "o": "csorvas",
@@ -199,7 +199,7 @@
      "trip": "csorvas>sydney",
      "from": "DEP/hub",
      "to": "SP1/globe",
-     "vEnd": 375.6499999999894,
+     "vEnd": 409.04285714283577,
      "inPort": null,
      "vStart": 0
     },
@@ -225,10 +225,120 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.467109432479038
+     "vStart": 28.09723369481189
     }
    ],
-   "frames": 2208
+   "frames": 3663
+  },
+  {
+   "o": "csorvas",
+   "d": "new_york",
+   "c": "fastest",
+   "seq": "DOOR A H DEP SP1 ARR T",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "csorvas>new_york",
+     "from": "A/air",
+     "to": "H/corridor",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "csorvas>new_york",
+     "from": "H/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "csorvas>new_york",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 380.4428571428371,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "csorvas>new_york",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "csorvas>new_york",
+     "from": "ARR/hub",
+     "to": "T/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "csorvas>new_york",
+     "from": "T/corridor",
+     "to": "ARRIVE/street",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 28.465105572314318
+    }
+   ],
+   "frames": 3156
+  },
+  {
+   "o": "csorvas",
+   "d": "perth",
+   "c": "fastest",
+   "seq": "DOOR A H DEP SP1 ARR R",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "csorvas>perth",
+     "from": "A/air",
+     "to": "H/corridor",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "csorvas>perth",
+     "from": "H/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "csorvas>perth",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 361.3499999999766,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "csorvas>perth",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "csorvas>perth",
+     "from": "ARR/hub",
+     "to": "R/street",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 28.022916133388616
+    }
+   ],
+   "frames": 3234
   },
   {
    "o": "csorvas",
@@ -258,7 +368,7 @@
      "trip": "csorvas>buenos_aires",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 432.84999999999496,
+     "vEnd": 385.2357142857166,
      "inPort": null,
      "vStart": 0
     },
@@ -276,10 +386,10 @@
      "to": "R/street",
      "vEnd": 30,
      "inPort": null,
-     "vStart": 28.465322549883666
+     "vStart": 28.467392503832162
     }
    ],
-   "frames": 1723
+   "frames": 2874
   },
   {
    "o": "csorvas",
@@ -309,7 +419,7 @@
      "trip": "csorvas>tokyo",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 366.2214285714091,
+     "vEnd": 361.4285714285537,
      "inPort": null,
      "vStart": 0
     },
@@ -335,10 +445,10 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.468517482961186
+     "vStart": 28.023085436181386
     }
    ],
-   "frames": 2186
+   "frames": 3273
   },
   {
    "o": "csorvas",
@@ -368,7 +478,7 @@
      "trip": "csorvas>zermatt",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 390.02857142856556,
+     "vEnd": 437.64285714285614,
      "inPort": null,
      "vStart": 0
     },
@@ -397,71 +507,12 @@
      "vStart": 0
     }
    ],
-   "frames": 2399
+   "frames": 2850
   },
   {
    "o": "csorvas",
    "d": "loiyangalani",
    "c": "fastest",
-   "seq": "DOOR A H DEP SP1 ARR H A",
-   "ok": true,
-   "bad": [],
-   "seams": [
-    {
-     "trip": "csorvas>loiyangalani",
-     "from": "A/air",
-     "to": "H/corridor",
-     "vEnd": 0,
-     "inPort": null,
-     "vStart": 40
-    },
-    {
-     "trip": "csorvas>loiyangalani",
-     "from": "H/corridor",
-     "to": "DEP/hub",
-     "vEnd": 40,
-     "inPort": null,
-     "vStart": 30
-    },
-    {
-     "trip": "csorvas>loiyangalani",
-     "from": "DEP/hub",
-     "to": "SP1/globe",
-     "vEnd": 361.4285714285742,
-     "inPort": null,
-     "vStart": 0
-    },
-    {
-     "trip": "csorvas>loiyangalani",
-     "from": "SP1/globe",
-     "to": "ARR/hub",
-     "vEnd": 0,
-     "inPort": null,
-     "vStart": 400
-    },
-    {
-     "trip": "csorvas>loiyangalani",
-     "from": "ARR/hub",
-     "to": "H/corridor",
-     "vEnd": 30,
-     "inPort": null,
-     "vStart": 40
-    },
-    {
-     "trip": "csorvas>loiyangalani",
-     "from": "H/corridor",
-     "to": "A/air",
-     "vEnd": 40,
-     "inPort": null,
-     "vStart": 0
-    }
-   ],
-   "frames": 2523
-  },
-  {
-   "o": "csorvas",
-   "d": "loiyangalani",
-   "c": "default",
    "seq": "DOOR A H DEP HX5 ARR H A",
    "ok": true,
    "bad": [],
@@ -486,7 +537,7 @@
      "trip": "csorvas>loiyangalani",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 428.0571428571326,
+     "vEnd": 413.75714285711894,
      "inPort": null,
      "vStart": 0
     },
@@ -515,7 +566,66 @@
      "vStart": 0
     }
    ],
-   "frames": 2413
+   "frames": 3004
+  },
+  {
+   "o": "csorvas",
+   "d": "hampi",
+   "c": "fastest",
+   "seq": "DOOR A H DEP SP1 ARR H A",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "csorvas>hampi",
+     "from": "A/air",
+     "to": "H/corridor",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "csorvas>hampi",
+     "from": "H/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "csorvas>hampi",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 413.91428571427065,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "csorvas>hampi",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "csorvas>hampi",
+     "from": "ARR/hub",
+     "to": "H/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "csorvas>hampi",
+     "from": "H/corridor",
+     "to": "A/air",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 0
+    }
+   ],
+   "frames": 2945
   },
   {
    "o": "singapore",
@@ -537,7 +647,7 @@
      "trip": "singapore>csorvas",
      "from": "DEP/hub",
      "to": "SP1/globe",
-     "vEnd": 418.549999999963,
+     "vEnd": 432.92857142856474,
      "inPort": null,
      "vStart": 0
     },
@@ -566,7 +676,7 @@
      "vStart": 0
     }
    ],
-   "frames": 1918
+   "frames": 2192
   },
   {
    "o": "singapore",
@@ -588,7 +698,7 @@
      "trip": "singapore>csorvas",
      "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 40,
+     "vEnd": 40.03888031053326,
      "inPort": null,
      "vStart": 30
     },
@@ -596,7 +706,7 @@
      "trip": "singapore>csorvas",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 399.61428571426245,
+     "vEnd": 437.7214285714531,
      "inPort": null,
      "vStart": 0
     },
@@ -625,21 +735,29 @@
      "vStart": 0
     }
    ],
-   "frames": 1789
+   "frames": 2125
   },
   {
    "o": "singapore",
    "d": "london",
    "c": "fastest",
-   "seq": "DOOR A DEP SP1 ARR H STREETS",
+   "seq": "DOOR T DEP SP1 ARR T",
    "ok": true,
    "bad": [],
    "seams": [
     {
      "trip": "singapore>london",
-     "from": "A/air",
+     "from": "DOOR/street",
+     "to": "T/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>london",
+     "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 0,
+     "vEnd": 40.94540262437641,
      "inPort": null,
      "vStart": 30
     },
@@ -647,7 +765,7 @@
      "trip": "singapore>london",
      "from": "DEP/hub",
      "to": "SP1/globe",
-     "vEnd": 366.2214285714509,
+     "vEnd": 433.1642857142679,
      "inPort": null,
      "vStart": 0
     },
@@ -662,21 +780,21 @@
     {
      "trip": "singapore>london",
      "from": "ARR/hub",
-     "to": "H/corridor",
+     "to": "T/corridor",
      "vEnd": 30,
      "inPort": null,
      "vStart": 40
     },
     {
      "trip": "singapore>london",
-     "from": "H/corridor",
-     "to": "STREETS/street",
+     "from": "T/corridor",
+     "to": "ARRIVE/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.458619410644253
+     "vStart": 28.46254002364635
     }
    ],
-   "frames": 1682
+   "frames": 1610
   },
   {
    "o": "singapore",
@@ -698,7 +816,7 @@
      "trip": "singapore>london",
      "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 40.03398483881558,
+     "vEnd": 42.874389440014774,
      "inPort": null,
      "vStart": 30
     },
@@ -706,7 +824,7 @@
      "trip": "singapore>london",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 423.2642857142901,
+     "vEnd": 423.1857142856895,
      "inPort": null,
      "vStart": 0
     },
@@ -730,17 +848,17 @@
      "trip": "singapore>london",
      "from": "T/corridor",
      "to": "ARRIVE/street",
-     "vEnd": 40.89707584947615,
+     "vEnd": 46.077253135162785,
      "inPort": null,
-     "vStart": 27.948363495895645
+     "vStart": 28.467026503065547
     }
    ],
-   "frames": 1457
+   "frames": 1732
   },
   {
    "o": "singapore",
    "d": "sydney",
-   "c": "default",
+   "c": "fastest",
    "seq": "DOOR T DEP HX5 ARR R",
    "ok": true,
    "bad": [],
@@ -757,7 +875,7 @@
      "trip": "singapore>sydney",
      "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 40,
+     "vEnd": 40.03398483881555,
      "inPort": null,
      "vStart": 30
     },
@@ -765,7 +883,7 @@
      "trip": "singapore>sydney",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 366.1428571428518,
+     "vEnd": 413.7571428571617,
      "inPort": null,
      "vStart": 0
     },
@@ -783,21 +901,72 @@
      "to": "R/street",
      "vEnd": 30,
      "inPort": null,
-     "vStart": 28.461999876616055
+     "vStart": 28.462138922144703
     }
    ],
-   "frames": 1330
+   "frames": 1293
   },
   {
    "o": "singapore",
-   "d": "honolulu",
-   "c": "fastest",
-   "seq": "DOOR A DEP SP1 ARR A",
+   "d": "new_york",
+   "c": "default",
+   "seq": "DOOR T DEP SP1 ARR R",
    "ok": true,
    "bad": [],
    "seams": [
     {
-     "trip": "singapore>honolulu",
+     "trip": "singapore>new_york",
+     "from": "DOOR/street",
+     "to": "T/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>new_york",
+     "from": "T/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40.0388803105332,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "singapore>new_york",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 437.5642857142516,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "singapore>new_york",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "singapore>new_york",
+     "from": "ARR/hub",
+     "to": "R/street",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 28.467922851080104
+    }
+   ],
+   "frames": 1376
+  },
+  {
+   "o": "singapore",
+   "d": "buenos_aires",
+   "c": "fastest",
+   "seq": "DOOR A DEP SP1 ARR T",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "singapore>buenos_aires",
      "from": "A/air",
      "to": "DEP/hub",
      "vEnd": 0,
@@ -805,10 +974,179 @@
      "vStart": 30
     },
     {
+     "trip": "singapore>buenos_aires",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 437.5642857142977,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "ARR/hub",
+     "to": "T/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "T/corridor",
+     "to": "ARRIVE/street",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 27.947222553756024
+    }
+   ],
+   "frames": 1615
+  },
+  {
+   "o": "singapore",
+   "d": "buenos_aires",
+   "c": "default",
+   "seq": "DOOR A DEP SP1 ARR H STREETS",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "A/air",
+     "to": "DEP/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 418.6285714285559,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "ARR/hub",
+     "to": "H/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>buenos_aires",
+     "from": "H/corridor",
+     "to": "STREETS/street",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 27.949101763446965
+    }
+   ],
+   "frames": 1918
+  },
+  {
+   "o": "singapore",
+   "d": "cape_town",
+   "c": "fastest",
+   "seq": "DOOR T DEP SP1 ARR H STREETS",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "singapore>cape_town",
+     "from": "DOOR/street",
+     "to": "T/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>cape_town",
+     "from": "T/corridor",
+     "to": "DEP/hub",
+     "vEnd": 46.01778609419559,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "singapore>cape_town",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 418.5500000000045,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "singapore>cape_town",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "singapore>cape_town",
+     "from": "ARR/hub",
+     "to": "H/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>cape_town",
+     "from": "H/corridor",
+     "to": "STREETS/street",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 28.6005520992982
+    }
+   ],
+   "frames": 2018
+  },
+  {
+   "o": "singapore",
+   "d": "honolulu",
+   "c": "fastest",
+   "seq": "DOOR T DEP SP1 ARR A",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "singapore>honolulu",
+     "from": "DOOR/street",
+     "to": "T/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>honolulu",
+     "from": "T/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
      "trip": "singapore>honolulu",
      "from": "DEP/hub",
      "to": "SP1/globe",
-     "vEnd": 428.1357142857274,
+     "vEnd": 404.2499999999981,
      "inPort": null,
      "vStart": 0
     },
@@ -829,7 +1167,50 @@
      "vStart": 0
     }
    ],
-   "frames": 1541
+   "frames": 1543
+  },
+  {
+   "o": "singapore",
+   "d": "lima",
+   "c": "default",
+   "seq": "DOOR A DEP SP1 ARR R",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "singapore>lima",
+     "from": "A/air",
+     "to": "DEP/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "singapore>lima",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 370.8571428571368,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "singapore>lima",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "singapore>lima",
+     "from": "ARR/hub",
+     "to": "R/street",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 28.461911194178377
+    }
+   ],
+   "frames": 1517
   },
   {
    "o": "singapore",
@@ -851,7 +1232,7 @@
      "trip": "singapore>jakarta",
      "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 40,
+     "vEnd": 42.95871587410307,
      "inPort": null,
      "vStart": 30
     },
@@ -859,7 +1240,7 @@
      "trip": "singapore>jakarta",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 432.7714285714136,
+     "vEnd": 413.8357142857647,
      "inPort": null,
      "vStart": 0
     },
@@ -883,12 +1264,12 @@
      "trip": "singapore>jakarta",
      "from": "T/corridor",
      "to": "ARRIVE/street",
-     "vEnd": 42.91640725965037,
+     "vEnd": 40,
      "inPort": null,
-     "vStart": 28.46906455138227
+     "vStart": 28.464918361844166
     }
    ],
-   "frames": 1411
+   "frames": 1561
   },
   {
    "o": "singapore",
@@ -910,7 +1291,7 @@
      "trip": "singapore>nairobi",
      "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 40,
+     "vEnd": 40.03888031053614,
      "inPort": null,
      "vStart": 30
     },
@@ -918,7 +1299,7 @@
      "trip": "singapore>nairobi",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 437.48571428570074,
+     "vEnd": 423.34285714288944,
      "inPort": null,
      "vStart": 0
     },
@@ -944,10 +1325,69 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.607388774625356
+     "vStart": 27.946209984913704
     }
    ],
-   "frames": 1725
+   "frames": 1884
+  },
+  {
+   "o": "singapore",
+   "d": "zermatt",
+   "c": "fastest",
+   "seq": "DOOR T DEP SP1 ARR H A",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "singapore>zermatt",
+     "from": "DOOR/street",
+     "to": "T/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>zermatt",
+     "from": "T/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "singapore>zermatt",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 423.34285714289035,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "singapore>zermatt",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "singapore>zermatt",
+     "from": "ARR/hub",
+     "to": "H/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "singapore>zermatt",
+     "from": "H/corridor",
+     "to": "A/air",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 0
+    }
+   ],
+   "frames": 2228
   },
   {
    "o": "london",
@@ -969,7 +1409,7 @@
      "trip": "london>csorvas",
      "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 40.029417278106564,
+     "vEnd": 40.03398483881555,
      "inPort": null,
      "vStart": 30
     },
@@ -977,7 +1417,7 @@
      "trip": "london>csorvas",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 432.8500000000124,
+     "vEnd": 399.4571428570649,
      "inPort": null,
      "vStart": 0
     },
@@ -1006,58 +1446,7 @@
      "vStart": 0
     }
    ],
-   "frames": 1971
-  },
-  {
-   "o": "london",
-   "d": "singapore",
-   "c": "fastest",
-   "seq": "DOOR STREETS H DEP SP1 ARR A",
-   "ok": true,
-   "bad": [],
-   "seams": [
-    {
-     "trip": "london>singapore",
-     "from": "STREETS/street",
-     "to": "H/corridor",
-     "vEnd": 32.4,
-     "inPort": true,
-     "vStart": 40
-    },
-    {
-     "trip": "london>singapore",
-     "from": "H/corridor",
-     "to": "DEP/hub",
-     "vEnd": 40,
-     "inPort": null,
-     "vStart": 30
-    },
-    {
-     "trip": "london>singapore",
-     "from": "DEP/hub",
-     "to": "SP1/globe",
-     "vEnd": 361.50714285712223,
-     "inPort": null,
-     "vStart": 0
-    },
-    {
-     "trip": "london>singapore",
-     "from": "SP1/globe",
-     "to": "ARR/hub",
-     "vEnd": 0,
-     "inPort": null,
-     "vStart": 400
-    },
-    {
-     "trip": "london>singapore",
-     "from": "ARR/hub",
-     "to": "A/air",
-     "vEnd": 30,
-     "inPort": null,
-     "vStart": 0
-    }
-   ],
-   "frames": 1784
+   "frames": 2238
   },
   {
    "o": "london",
@@ -1087,7 +1476,7 @@
      "trip": "london>sydney",
      "from": "DEP/hub",
      "to": "SP1/globe",
-     "vEnd": 428.0571428571283,
+     "vEnd": 413.83571428567126,
      "inPort": null,
      "vStart": 0
     },
@@ -1113,10 +1502,61 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.612542394776145
+     "vStart": 28.46258236265819
     }
    ],
-   "frames": 2042
+   "frames": 2355
+  },
+  {
+   "o": "london",
+   "d": "honolulu",
+   "c": "fastest",
+   "seq": "DOOR STREETS H DEP SP1 ARR A",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "london>honolulu",
+     "from": "STREETS/street",
+     "to": "H/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "london>honolulu",
+     "from": "H/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "london>honolulu",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 437.56428571429797,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "london>honolulu",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "london>honolulu",
+     "from": "ARR/hub",
+     "to": "A/air",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 0
+    }
+   ],
+   "frames": 1781
   },
   {
    "o": "london",
@@ -1146,7 +1586,7 @@
      "trip": "london>beijing",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 385.15714285719264,
+     "vEnd": 361.3499999999199,
      "inPort": null,
      "vStart": 0
     },
@@ -1172,10 +1612,10 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.465710721728943
+     "vStart": 27.94439750900593
     }
    ],
-   "frames": 2049
+   "frames": 2183
   },
   {
    "o": "london",
@@ -1199,21 +1639,21 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.456005095183535
+     "vStart": 28.6064352915544
     }
    ],
-   "frames": 1041
+   "frames": 1001
   },
   {
    "o": "london",
-   "d": "loiyangalani",
-   "c": "fastest",
-   "seq": "DOOR STREETS H DEP SP1 ARR H A",
+   "d": "brisbane",
+   "c": "default",
+   "seq": "DOOR STREETS H DEP SP1 ARR T",
    "ok": true,
    "bad": [],
    "seams": [
     {
-     "trip": "london>loiyangalani",
+     "trip": "london>brisbane",
      "from": "STREETS/street",
      "to": "H/corridor",
      "vEnd": 32.4,
@@ -1221,7 +1661,7 @@
      "vStart": 40
     },
     {
-     "trip": "london>loiyangalani",
+     "trip": "london>brisbane",
      "from": "H/corridor",
      "to": "DEP/hub",
      "vEnd": 40,
@@ -1229,15 +1669,15 @@
      "vStart": 30
     },
     {
-     "trip": "london>loiyangalani",
+     "trip": "london>brisbane",
      "from": "DEP/hub",
      "to": "SP1/globe",
-     "vEnd": 437.5642857143001,
+     "vEnd": 361.4285714285662,
      "inPort": null,
      "vStart": 0
     },
     {
-     "trip": "london>loiyangalani",
+     "trip": "london>brisbane",
      "from": "SP1/globe",
      "to": "ARR/hub",
      "vEnd": 0,
@@ -1245,7 +1685,66 @@
      "vStart": 400
     },
     {
-     "trip": "london>loiyangalani",
+     "trip": "london>brisbane",
+     "from": "ARR/hub",
+     "to": "T/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "london>brisbane",
+     "from": "T/corridor",
+     "to": "ARRIVE/street",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 28.461846812923252
+    }
+   ],
+   "frames": 1809
+  },
+  {
+   "o": "london",
+   "d": "silverton",
+   "c": "default",
+   "seq": "DOOR STREETS H DEP SP1 ARR H A",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "london>silverton",
+     "from": "STREETS/street",
+     "to": "H/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "london>silverton",
+     "from": "H/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "london>silverton",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 403.93571428569345,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "london>silverton",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "london>silverton",
      "from": "ARR/hub",
      "to": "H/corridor",
      "vEnd": 30,
@@ -1253,7 +1752,7 @@
      "vStart": 40
     },
     {
-     "trip": "london>loiyangalani",
+     "trip": "london>silverton",
      "from": "H/corridor",
      "to": "A/air",
      "vEnd": 40,
@@ -1261,12 +1760,12 @@
      "vStart": 0
     }
    ],
-   "frames": 2771
+   "frames": 2309
   },
   {
    "o": "sydney",
    "d": "singapore",
-   "c": "default",
+   "c": "fastest",
    "seq": "DOOR R DEP HX5 ARR T",
    "ok": true,
    "bad": [],
@@ -1283,7 +1782,7 @@
      "trip": "sydney>singapore",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 385.2357142857474,
+     "vEnd": 423.3428571427976,
      "inPort": null,
      "vStart": 0
     },
@@ -1307,12 +1806,63 @@
      "trip": "sydney>singapore",
      "from": "T/corridor",
      "to": "ARRIVE/street",
-     "vEnd": 43.001314976578925,
+     "vEnd": 40.03398483881558,
      "inPort": null,
-     "vStart": 28.021389902073754
+     "vStart": 28.46262003037902
     }
    ],
-   "frames": 2099
+   "frames": 1694
+  },
+  {
+   "o": "sydney",
+   "d": "new_york",
+   "c": "fastest",
+   "seq": "DOOR R DEP SP1 ARR H STREETS",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "sydney>new_york",
+     "from": "R/street",
+     "to": "DEP/hub",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 30
+    },
+    {
+     "trip": "sydney>new_york",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 389.9500000000333,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "sydney>new_york",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "sydney>new_york",
+     "from": "ARR/hub",
+     "to": "H/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "sydney>new_york",
+     "from": "H/corridor",
+     "to": "STREETS/street",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 28.46486714170444
+    }
+   ],
+   "frames": 1473
   },
   {
    "o": "sydney",
@@ -1334,7 +1884,7 @@
      "trip": "sydney>perth",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 404.24999999999847,
+     "vEnd": 429.7071428571538,
      "inPort": null,
      "vStart": 0
     },
@@ -1352,10 +1902,61 @@
      "to": "R/street",
      "vEnd": 30,
      "inPort": null,
-     "vStart": 28.467943315226513
+     "vStart": 28.61630136188357
     }
    ],
-   "frames": 1788
+   "frames": 1199
+  },
+  {
+   "o": "sydney",
+   "d": "buenos_aires",
+   "c": "fastest",
+   "seq": "DOOR R DEP SP1 ARR T",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "sydney>buenos_aires",
+     "from": "R/street",
+     "to": "DEP/hub",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 30
+    },
+    {
+     "trip": "sydney>buenos_aires",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 381.70000000003665,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "sydney>buenos_aires",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "sydney>buenos_aires",
+     "from": "ARR/hub",
+     "to": "T/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "sydney>buenos_aires",
+     "from": "T/corridor",
+     "to": "ARRIVE/street",
+     "vEnd": 40.945402624361925,
+     "inPort": null,
+     "vStart": 28.468967958761482
+    }
+   ],
+   "frames": 1132
   },
   {
    "o": "sydney",
@@ -1377,7 +1978,7 @@
      "trip": "sydney>auckland",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 390.02857142858414,
+     "vEnd": 432.92857142856536,
      "inPort": null,
      "vStart": 0
     },
@@ -1401,12 +2002,12 @@
      "trip": "sydney>auckland",
      "from": "T/corridor",
      "to": "ARRIVE/street",
-     "vEnd": 43.001314976578925,
+     "vEnd": 40,
      "inPort": null,
-     "vStart": 28.45952990453695
+     "vStart": 27.948329555027854
     }
    ],
-   "frames": 1930
+   "frames": 1632
   },
   {
    "o": "sydney",
@@ -1436,7 +2037,7 @@
      "trip": "sydney>cape_town",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 383.19285714281693,
+     "vEnd": 409.04285714283424,
      "inPort": null,
      "vStart": 0
     },
@@ -1460,12 +2061,55 @@
      "trip": "sydney>cape_town",
      "from": "T/corridor",
      "to": "ARRIVE/street",
-     "vEnd": 40,
+     "vEnd": 40.94540262439062,
      "inPort": null,
-     "vStart": 28.464274403449856
+     "vStart": 28.468207997508735
     }
    ],
-   "frames": 2710
+   "frames": 1997
+  },
+  {
+   "o": "sydney",
+   "d": "honolulu",
+   "c": "fastest",
+   "seq": "DOOR R DEP SP1 ARR A",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "sydney>honolulu",
+     "from": "R/street",
+     "to": "DEP/hub",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 30
+    },
+    {
+     "trip": "sydney>honolulu",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 399.5357142857092,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "sydney>honolulu",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "sydney>honolulu",
+     "from": "ARR/hub",
+     "to": "A/air",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 0
+    }
+   ],
+   "frames": 1435
   },
   {
    "o": "sydney",
@@ -1487,7 +2131,7 @@
      "trip": "sydney>beijing",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 380.44285714281693,
+     "vEnd": 356.6357142857264,
      "inPort": null,
      "vStart": 0
     },
@@ -1513,10 +2157,104 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 28.463175810436166
+     "vStart": 28.466077050358102
     }
    ],
-   "frames": 2502
+   "frames": 1691
+  },
+  {
+   "o": "sydney",
+   "d": "lima",
+   "c": "fastest",
+   "seq": "DOOR R DEP SP1 ARR R",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "sydney>lima",
+     "from": "R/street",
+     "to": "DEP/hub",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 30
+    },
+    {
+     "trip": "sydney>lima",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 418.4714285714054,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "sydney>lima",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "sydney>lima",
+     "from": "ARR/hub",
+     "to": "R/street",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 28.467665373106648
+    }
+   ],
+   "frames": 1218
+  },
+  {
+   "o": "sydney",
+   "d": "lima",
+   "c": "default",
+   "seq": "DOOR STREETS H DEP SP1 ARR R",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "sydney>lima",
+     "from": "STREETS/street",
+     "to": "H/corridor",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 40
+    },
+    {
+     "trip": "sydney>lima",
+     "from": "H/corridor",
+     "to": "DEP/hub",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 30
+    },
+    {
+     "trip": "sydney>lima",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 432.8500000000115,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "sydney>lima",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "sydney>lima",
+     "from": "ARR/hub",
+     "to": "R/street",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 28.393309999417507
+    }
+   ],
+   "frames": 1625
   },
   {
    "o": "sydney",
@@ -1538,7 +2276,7 @@
      "trip": "sydney>wellington",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 394.74285714287305,
+     "vEnd": 356.55714285717164,
      "inPort": null,
      "vStart": 0
     },
@@ -1556,10 +2294,10 @@
      "to": "R/street",
      "vEnd": 30,
      "inPort": null,
-     "vStart": 28.024227749730173
+     "vStart": 27.94907802553088
     }
    ],
-   "frames": 1825
+   "frames": 1239
   },
   {
    "o": "sydney",
@@ -1589,7 +2327,7 @@
      "trip": "sydney>dar_es_salaam",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 418.628571428512,
+     "vEnd": 423.4214285713515,
      "inPort": null,
      "vStart": 0
     },
@@ -1607,10 +2345,61 @@
      "to": "R/street",
      "vEnd": 30,
      "inPort": null,
-     "vStart": 27.94831333228974
+     "vStart": 28.465297410414717
     }
    ],
-   "frames": 2209
+   "frames": 1950
+  },
+  {
+   "o": "sydney",
+   "d": "loiyangalani",
+   "c": "fastest",
+   "seq": "DOOR R DEP SP1 ARR H A",
+   "ok": true,
+   "bad": [],
+   "seams": [
+    {
+     "trip": "sydney>loiyangalani",
+     "from": "R/street",
+     "to": "DEP/hub",
+     "vEnd": 32.4,
+     "inPort": true,
+     "vStart": 30
+    },
+    {
+     "trip": "sydney>loiyangalani",
+     "from": "DEP/hub",
+     "to": "SP1/globe",
+     "vEnd": 432.8499999999168,
+     "inPort": null,
+     "vStart": 0
+    },
+    {
+     "trip": "sydney>loiyangalani",
+     "from": "SP1/globe",
+     "to": "ARR/hub",
+     "vEnd": 0,
+     "inPort": null,
+     "vStart": 400
+    },
+    {
+     "trip": "sydney>loiyangalani",
+     "from": "ARR/hub",
+     "to": "H/corridor",
+     "vEnd": 30,
+     "inPort": null,
+     "vStart": 40
+    },
+    {
+     "trip": "sydney>loiyangalani",
+     "from": "H/corridor",
+     "to": "A/air",
+     "vEnd": 40,
+     "inPort": null,
+     "vStart": 0
+    }
+   ],
+   "frames": 2196
   },
   {
    "o": "sydney",
@@ -1632,7 +2421,7 @@
      "trip": "sydney>hampi",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 375.8071428570874,
+     "vEnd": 394.82142857141844,
      "inPort": null,
      "vStart": 0
     },
@@ -1661,7 +2450,7 @@
      "vStart": 0
     }
    ],
-   "frames": 2714
+   "frames": 2159
   },
   {
    "o": "sydney",
@@ -1683,7 +2472,7 @@
      "trip": "sydney>silverton",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 385.15714285710527,
+     "vEnd": 356.6357142856281,
      "inPort": null,
      "vStart": 0
     },
@@ -1712,7 +2501,7 @@
      "vStart": 0
     }
    ],
-   "frames": 2565
+   "frames": 2051
   },
   {
    "o": "new_york",
@@ -1742,7 +2531,7 @@
      "trip": "new_york>ollantaytambo",
      "from": "DEP/hub",
      "to": "HX5/globe",
-     "vEnd": 404.32857142855175,
+     "vEnd": 423.18571428559545,
      "inPort": null,
      "vStart": 0
     },
@@ -1771,7 +2560,7 @@
      "vStart": 0
     }
    ],
-   "frames": 3184
+   "frames": 2400
   },
   {
    "o": "buenos_aires",
@@ -1793,7 +2582,7 @@
      "trip": "buenos_aires>ushuaia",
      "from": "T/corridor",
      "to": "DEP/hub",
-     "vEnd": 46.01778609423029,
+     "vEnd": 40,
      "inPort": null,
      "vStart": 30
     },
@@ -1801,7 +2590,7 @@
      "trip": "buenos_aires>ushuaia",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 404.32857142854743,
+     "vEnd": 432.77142857145304,
      "inPort": null,
      "vStart": 0
     },
@@ -1819,10 +2608,10 @@
      "to": "R/street",
      "vEnd": 30,
      "inPort": null,
-     "vStart": 28.461878266360486
+     "vStart": 28.466424376817912
     }
    ],
-   "frames": 2002
+   "frames": 1445
   },
   {
    "o": "tokyo",
@@ -1852,7 +2641,7 @@
      "trip": "tokyo>shirakawa",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 394.6642857143177,
+     "vEnd": 380.2857142856982,
      "inPort": null,
      "vStart": 0
     },
@@ -1881,7 +2670,7 @@
      "vStart": 0
     }
    ],
-   "frames": 3123
+   "frames": 3461
   },
   {
    "o": "loiyangalani",
@@ -1911,7 +2700,7 @@
      "trip": "loiyangalani>nairobi",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 385.23571428565583,
+     "vEnd": 390.028571428669,
      "inPort": null,
      "vStart": 0
     },
@@ -1929,10 +2718,10 @@
      "to": "R/street",
      "vEnd": 30,
      "inPort": null,
-     "vStart": 28.023468676833655
+     "vStart": 28.468386782431235
     }
    ],
-   "frames": 2498
+   "frames": 2644
   },
   {
    "o": "hampi",
@@ -1962,7 +2751,7 @@
      "trip": "hampi>bengaluru",
      "from": "DEP/hub",
      "to": "QSA/globe",
-     "vEnd": 413.9142857142258,
+     "vEnd": 375.6500000000569,
      "inPort": null,
      "vStart": 0
     },
@@ -1988,10 +2777,10 @@
      "to": "STREETS/street",
      "vEnd": 40,
      "inPort": null,
-     "vStart": 27.947281722674205
+     "vStart": 28.02091638136761
     }
    ],
-   "frames": 3092
+   "frames": 3836
   },
   {
    "o": "csorvas",
@@ -2021,7 +2810,7 @@
      "trip": "csorvas>daedalus",
      "from": "DEP/hub",
      "to": "SP1O/globe",
-     "vEnd": 370.93571428569345,
+     "vEnd": 366.299999999948,
      "inPort": null,
      "vStart": 0
     },
@@ -2034,7 +2823,7 @@
      "vStart": 27400
     }
    ],
-   "frames": 1764
+   "frames": 2053
   },
   {
    "o": "singapore",
@@ -2064,7 +2853,7 @@
      "trip": "singapore>daedalus",
      "from": "DEP/hub",
      "to": "SP1O/globe",
-     "vEnd": 399.45714285715565,
+     "vEnd": 361.3499999999113,
      "inPort": null,
      "vStart": 0
     },
@@ -2077,7 +2866,7 @@
      "vStart": 27400
     }
    ],
-   "frames": 1045
+   "frames": 1457
   },
   {
    "o": "sydney",
@@ -2099,7 +2888,7 @@
      "trip": "sydney>daedalus",
      "from": "DEP/hub",
      "to": "SP1O/globe",
-     "vEnd": 404.48571428574587,
+     "vEnd": 361.42857142855496,
      "inPort": null,
      "vStart": 0
     },
@@ -2112,7 +2901,7 @@
      "vStart": 27400
     }
    ],
-   "frames": 730
+   "frames": 1016
   }
  ],
  "errors": []

@@ -106,6 +106,22 @@ for (const [o, d, c] of [['csorvas', 'singapore', 'fastest'], ['london', 'sydney
   const slow = r ? r.filter((x) => x.speed > 800 && x.speed < 1000 && /subsonic/.test(x.sub)) : [], fast = r ? r.filter((x) => x.speed > 5000) : [];
   check('HX-5 sea route: Mach 5 over sea, subsonic where the route crosses land (Csorvás → Singapore, Hive default)', r && slow.length >= 3 && fast.length >= 50 && slow.every((x) => x.alt <= 14000) && slow.some((x) => x.alt <= 12050), { slowSamples: slow.length, fastSamples: fast.length, example: slow[0] });
 }
+// SP-1 from an airport (J117): the spaceplane flies subsonic over land to the sea (the model's ferry km), lights its
+// rockets there, and flies subsonic over land again at the far end if that airport is inland
+{
+  const ferry = (t) => { const l = t.f.legs.map((i) => data.legs[i]).find((x) => x.mode === 'SP1'); return l && l.flight && l.flight.subsonic ? l.flight.subsonic_km : 0; };
+  const pick = Object.entries(data.trips).filter(([, t]) => t.f && ferry(t) >= 300).sort((a, b) => Math.abs(ferry(a[1]) - 600) - Math.abs(ferry(b[1]) - 600))[0];   // a middling ferry, about 600 km
+  const withFerry = Object.values(data.trips).filter((t) => t.f && ferry(t) >= 15).length;
+  const fromAirport = Object.values(data.trips).filter((t) => t.f && t.f.vehicle === 'SP1' && data.hubs.find((h) => h.id === t.f.from_hub).kind === 'hx_hub').length;
+  const r = pick ? await page.evaluate(([o, d]) => {
+    window.d2d.plan(o, d, 'fastest'); window.d2d.start(o, d, 'fastest'); window.d2d.play(false);
+    if (!window.d2d.jumpTo('SP1', .5)) return null;
+    const out = []; for (let i = 1; i < 200; i++) out.push(window.d2d.tele(i / 200));
+    window.d2d.exit(); return out;
+  }, pick[0].split('>')) : null;
+  const slow = r ? r.filter((x) => x.speed > 800 && x.speed < 1000 && /subsonic/.test(x.sub)) : [], high = r ? r.filter((x) => x.alt > 100000) : [];
+  check('SP-1 from an airport: subsonic at 12 km over land, rockets and the arc over the sea', fromAirport > 100 && r && slow.length >= 3 && high.length >= 10 && slow.every((x) => x.alt <= 14000), { highSamples: high.length, trip: pick && pick[0], ferryKm: pick && ferry(pick[1]), sp1TripsFromAirports: fromAirport, tripsWithFerry: withFerry, slowSamples: slow.length, example: slow[0] });
+}
 // emergencies: each plays end to end (still under the jump and overlap checks); the clock ends on the exported total, the
 // steps add up, the pod's hops follow the timing model's air-hop rule, and the patient is in treatment sooner than in 2026
 {

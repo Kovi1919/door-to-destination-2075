@@ -68,6 +68,22 @@ class PublishedNumbers(unittest.TestCase):
         self.assertAlmostEqual(diff, known[0], delta=1.0,
                                msg=f"{name}: difference {diff:+.1f} no longer matches the documented {known[0]:+}")
 
+    def test_sp1_from_airports_ferry_rule(self):
+        """J117 (aircraft-energy): block time 25 + (d - f)/1,000 + f/15, ferry km at 8.5 kWh a seat; no SP-1 beyond a
+        1,500 km ferry at either end; Gates on listed routes keep f = 0."""
+        leg = tm.flight_leg("SP1", 15000, P, "", subsonic_km=600)
+        self.assertAlmostEqual(leg.minutes, 25 + 14400 / 1000 + 600 / 15)
+        self.assertAlmostEqual(leg.seat_kwh, 7.8 * 14400 + 8.5 * 600)
+        self.assertAlmostEqual(tm.flight_leg("SP1", 15000, P, "").minutes, 40.0)     # Gate: unchanged
+        hubs = tm.load_hubs()
+        r = tm.Route("3", "sp1_auto_ap_bos_lancelin", "SP1", "ap_bos", "lancelin", "gc", [], None, 0.0, 0.0, None, "[S]", "")
+        o, d = BY_ID["3"].pair.origin, BY_ID["3"].pair.dest
+        c = tm.build_flight_chain(o, d, r, hubs, P, [h for h in hubs.values() if h.kind == "hs_port"], "3")
+        self.assertIsNotNone(c)
+        self.assertGreater(c.flight_leg.minutes, tm.flight_leg("SP1", c.flight_leg.km, P, "").minutes)   # pays its ferry
+        self.assertIsNone(tm.build_flight_chain(o, d, r, hubs, dict(P, sp1_max_ferry_km=10), [], "3"))
+        self.assertEqual(BY_ID["5"].fastest.vehicle, "SP1")                          # Keflavík: an airport, no Gate needed
+
     def test_csorvas_singapore_spaceplane_3h05(self):
         self.assertAlmostEqual(option("1", "sp1_adriatic").minutes, 3 * 60 + 5, delta=TOL)
         self.assertIs(BY_ID["1"].fastest, option("1", "sp1_adriatic"))
@@ -113,13 +129,13 @@ class PublishedNumbers(unittest.TestCase):
         med75d = tm.median([r.default.minutes for r in RESULTS])
         self.assertAlmostEqual(med26, validation.PUBLISHED_MEDIAN_2026_MIN, delta=TOL)          # 31 h 25
         self.assertAlmostEqual(med75, validation.PUBLISHED_MEDIAN_2075_MIN, delta=TOL)          # 3 h 24
-        self.assertAlmostEqual(med75d, validation.PUBLISHED_MEDIAN_2075_DEFAULT_MIN, delta=TOL)  # 3 h 20
+        self.assertAlmostEqual(med75d, validation.PUBLISHED_MEDIAN_2075_DEFAULT_MIN, delta=TOL)  # 2 h 44 (J117)
 
     def test_headline_range(self):
-        """'18-40 hours today to about 2 1/4 to 5 hours in 2075' (J102: the low end is 2 h 14; J103: 2026 low end 18 h 28)."""
+        """'18-40 hours today to about 2 to 5 hours in 2075' (J117: fastest 1 h 50 - 3 h 31, default up to 4 h 46)."""
         for r in RESULTS:
             self.assertTrue(17 * 60 <= r.pair.total_2026_min <= 40 * 60)
-            self.assertTrue(2.2 * 60 <= r.fastest.minutes <= 5 * 60)
+            self.assertTrue(1.75 * 60 <= r.fastest.minutes <= 5 * 60)
             self.assertTrue(r.default.minutes <= 5.5 * 60)
 
     def test_energy(self):

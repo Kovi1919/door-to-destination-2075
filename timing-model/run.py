@@ -210,11 +210,11 @@ def show_pair(r, occ, option=None):
             print_itinerary(r, r.default, occ, "2075, energy-rule default (what the Hive offers first)")
         else:
             print("\n(The fastest chain is also the energy-rule default.)")
-    auto = [c for c in r.chains if c.option.startswith("hx5_auto_")]
-    shown = [c for c in r.chains if not c.option.startswith("hx5_auto_")]
+    auto = [c for c in r.chains if c.option.startswith(("hx5_auto_", "sp1_auto_"))]
+    shown = [c for c in r.chains if not c.option.startswith(("hx5_auto_", "sp1_auto_"))]
     shown += sorted(auto, key=lambda c: c.minutes)[:3] + [c for c in auto if c is r.fastest or c is r.default]
     shown = list({id(c): c for c in shown}.values())
-    print(f"\nEvery listed chain, plus the 3 fastest of the {len(auto)} automatic HX-5 options (J108):")
+    print(f"\nEvery listed chain, plus the 3 fastest of the {len(auto)} automatic HX-5 and SP-1 options (J108, J117):")
     for c in sorted(shown, key=lambda c: c.minutes):
         tag = []
         if c is r.fastest:

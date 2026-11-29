@@ -22,6 +22,8 @@ History, for the record:
   decision). Every SP-1 time is about 17 min quicker. The reference moved with it.
 - 2026-11-27: pod speeds (J105, producer decision): high-speed road 600 km/h, grid trunk 300 km/h, and a
   two-speed air hop (350 km/h for 60-105 km hops, energy x 1.24; 250 km/h otherwise). The reference moved with it.
+- 2026-11-28: the SP-1 flies from every international airport as well as the Gates (J117, the user's decision;
+  aircraft-energy's ferry rule). Seven pairs got faster. The reference moved with it.
 - 2026-11-27: pair 1 starts at Csorvas (Bekes County) instead of Orseg (J103, the user's request). New
   Bekescsaba high-speed road port; real road distances; 2026 baseline re-researched. The reference moved with it.
 """
@@ -33,8 +35,8 @@ ENERGY_TOLERANCE = 0.05   # 5%
 
 # Bible section 4: the medians of the 12 pairs.
 PUBLISHED_MEDIAN_2026_MIN = 31 * 60 + 25          # 31 h 25
-PUBLISHED_MEDIAN_2075_MIN = 3 * 60 + 7            # 3 h 07, fastest chain (J97 roads, J100 sea routes, J102 departure 28 min, J103 Csorvás, J105 pod speeds)
-PUBLISHED_MEDIAN_2075_DEFAULT_MIN = 3 * 60 + 14   # 3 h 14, energy-rule default (J97 roads; J102 departure 28 min; J105 pod speeds)
+PUBLISHED_MEDIAN_2075_MIN = 2 * 60 + 34           # 2 h 34, fastest chain (J97 roads, J100 sea routes, J102 departure 28 min, J103 Csorvás, J105 pod speeds, J117 SP-1 from every airport)
+PUBLISHED_MEDIAN_2075_DEFAULT_MIN = 2 * 60 + 44   # 2 h 44, energy-rule default (J97 roads; J102 departure 28 min; J105 pod speeds; J117 SP-1 from every airport)
 
 # Bible section 4: the 30 km air hop and the maglev energy.
 PUBLISHED_AIR_HOP_30KM_MIN = 9.6
